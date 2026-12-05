@@ -37,8 +37,18 @@ api.interceptors.response.use(
       message = navigator.onLine ? 'Can’t reach the server. Please try again.' : 'You’re offline.';
     }
 
+    // A 401 from these just means "wrong details" / "not logged in yet",
+    // not "your session died", so they don't trigger a logout.
     const url = error.config?.url || '';
-    if (status === 401 && !url.startsWith('/auth/')) {
+    const notASession = [
+      '/auth/login',
+      '/auth/register',
+      '/auth/me',
+      '/auth/forgot-password',
+      '/auth/reset-password',
+      '/auth/verify-email',
+    ];
+    if (status === 401 && !notASession.includes(url)) {
       window.dispatchEvent(new Event('auth:expired'));
     }
 

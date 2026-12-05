@@ -12,8 +12,19 @@ Express + MongoDB on the back.
 ## Features
 
 - **Auth** – register / login / logout / "me"; JWT in an httpOnly cookie; bcrypt-hashed passwords.
+- **Passwords** – show/hide (eye) button on every password field, live strength meter and rules
+  checklist, confirm-password check, *Forgot password?* email link (single-use, expires in 30 min),
+  *Change password* in Settings, *Keep me logged in* option, *Log out of all devices*.
+- **Account** – confirm-your-email link on sign-up (with a gentle reminder banner; counting is never
+  blocked), *Change email* (the new address must be confirmed before it replaces the old one, and
+  the old address is told), *Delete account* (password + confirmation; erases all counts).
+- **Sessions** – changing or resetting a password logs out every other device instantly; when a
+  session ends the app returns to the login page and, after logging in, back to the page you were
+  on. Logging out in one tab logs out your other open tabs too.
 - **Counter screen** – huge number for *today*, big +1 / −1 buttons (never below 0), *Reset today*
   with confirmation, ↑ / ↓ keyboard shortcuts on desktop, haptic tap on phones.
+- **Enter a number** – type a count instead of tapping: *Add to today* (e.g. +25) or
+  *Set today's total* (e.g. fix a mistake). Shows "Today will be …" before you save.
 - **Optimistic UI** – every tap updates instantly and is saved right away; failed requests roll back
   just their own change and show a toast.
 - **One record per user, per counter, per day**, in the **user's timezone** (default `Africa/Lagos`).
@@ -99,6 +110,30 @@ downloads a MongoDB binary the first time it runs, so the first run takes longer
 - **Stats** – totals, average, best day, streaks.
 - **API** – auth flow, cookie flags, CSRF header, validation, users isolated from each other's
   counters, history gap filling, CSV export, timezone changes.
+- **Passwords & sessions** – password rules, remember-me cookies, change password (wrong current
+  password, this device stays in, other devices out), forgot/reset (same reply for unknown emails,
+  only the token hash stored, expiry, single use even when submitted twice at once, newer link
+  replaces older), log out of all devices.
+- **Account** – confirmation email on sign-up, single-use/expiring links, resend, change email only
+  after the new address is confirmed (old one still logs in until then; old address is notified;
+  cancel; someone else taking the address first), delete account (wrong password, other users'
+  data untouched, every device loses access, the email can sign up again).
+- **Typed counts** – add N, set today's total, concurrent adds, the 1,000,000 cap, rejecting
+  negatives/decimals/text, other users' counters.
+
+The web app has unit tests for its password and number rules (they must match the API's):
+
+```bash
+cd client
+npm test
+```
+
+### Password reset emails in development
+
+Leave `SMTP_HOST` empty in `server/.env`. When someone uses *Forgot password?*, the email,
+including the reset link, is printed in the API terminal. Open the link to test the flow.
+For real emails, fill in the `SMTP_*` values (see `server/.env.example`; Gmail needs an
+App Password) and set `APP_URL` to your web app's URL.
 
 ## API
 
@@ -108,8 +143,17 @@ All endpoints are under `/api`. Writes (POST/PATCH/DELETE) must send
 | Method | Path | Notes |
 | --- | --- | --- |
 | POST | `/auth/register` | `{ name, email, password, timezone? }` – also creates a first counter |
-| POST | `/auth/login` | `{ email, password }` |
-| POST | `/auth/logout` | |
+| POST | `/auth/login` | `{ email, password, remember? }` – `remember: false` = log out when the browser closes |
+| POST | `/auth/logout` | this device |
+| POST | `/auth/logout-all` | every device, including this one |
+| POST | `/auth/forgot-password` | `{ email }` – emails a reset link; same reply whether or not the account exists |
+| POST | `/auth/reset-password` | `{ token, password }` – single-use; logs out every device |
+| POST | `/auth/verify-email` | `{ token }` from the emailed link – confirms the email, or completes an email change |
+| POST | `/auth/resend-verification` | send the confirmation link again (to the pending email if a change is waiting) |
+| POST | `/auth/change-email` | `{ newEmail, password }` – emails a link to the new address; email changes when it's clicked |
+| DELETE | `/auth/change-email` | cancel a pending email change |
+| DELETE | `/auth/me` | `{ password }` – permanently deletes the account, its counters and all counts |
+| PATCH | `/auth/change-password` | `{ currentPassword, newPassword }` – this device stays in, others are logged out |
 | GET | `/auth/me` | current user |
 | PATCH | `/auth/me` | `{ name?, timezone? }` |
 | GET | `/counters` | list, each with today's count |
@@ -118,6 +162,8 @@ All endpoints are under `/api`. Writes (POST/PATCH/DELETE) must send
 | DELETE | `/counters/:id` | deletes the counter and its history |
 | GET | `/counters/:id/today` | `{ date, count, timezone }` |
 | POST | `/counters/:id/increment` | `{ amount: 1 \| -1 }` → `{ date, count, applied }` |
+| POST | `/counters/:id/add` | `{ amount }` whole number 1 – 1,000,000, added to today |
+| POST | `/counters/:id/set-today` | `{ count }` whole number 0 – 1,000,000, replaces today's total |
 | POST | `/counters/:id/reset-today` | |
 | GET | `/counters/:id/history?from=YYYY-MM-DD&to=YYYY-MM-DD` | every day in range (gaps = 0); default last 30 days, max 366 |
 | GET | `/counters/:id/stats` | today, week, month, allTime, dailyAverage, bestDay, currentStreak, longestStreak |
@@ -130,7 +176,14 @@ Errors are always `{ "error": "message", "details"?: [{ field, message }] }`.
 
 - Passwords hashed with bcrypt (12 rounds, via `bcryptjs` – the same algorithm, no native build step).
   Login takes the same time whether or not an email exists.
-- The JWT lives in an `httpOnly` cookie, so page JavaScript can't read it.
+- The JWT lives in an `httpOnly` cookie, so page JavaScript can't read it. Each token carries the
+  user's `tokenVersion`; changing/resetting the password or "log out of all devices" bumps it, which
+  invalidates every existing session at once.
+- New passwords need 8–128 characters with at least one letter and one number.
+- Password reset: a random 32-byte token is emailed; only its SHA-256 hash is stored. It expires
+  after `RESET_TOKEN_TTL_MINUTES` (30), works once (claimed atomically), and is cancelled by a newer
+  request or a password change. "Forgot password" gives the same reply for unknown emails, and is
+  limited to 5 requests / hour / IP.
 - CSRF: writes require the `X-Requested-With` header. Browsers can't send it cross-origin without a
   CORS preflight, and CORS only allows `CLIENT_ORIGIN`.
 - `helmet` headers, JSON body size limit, `express-rate-limit` on login/register (20 failed attempts
@@ -155,6 +208,9 @@ Errors are always `{ "error": "message", "details"?: [{ field, message }] }`.
    - `JWT_SECRET=` long random string
    - `CLIENT_ORIGIN=https://your-app.vercel.app` (comma-separate several origins)
    - `COOKIE_SAMESITE` – see below
+   - For *Forgot password?* emails: `APP_URL=https://your-app.vercel.app`, `SMTP_HOST`,
+     `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `MAIL_FROM` (without SMTP the API logs a warning
+     and no reset email is sent)
 4. Optional: run the seed once from the Render shell: `npm run seed`.
 
 **Railway** is the same: new project from the repo, root `server`, start command `npm start`, same variables (Railway sets `PORT`).

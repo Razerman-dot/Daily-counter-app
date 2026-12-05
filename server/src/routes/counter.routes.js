@@ -3,7 +3,14 @@ import * as c from '../controllers/counterController.js';
 import { requireAuth } from '../middleware/auth.js';
 import { validate } from '../middleware/validate.js';
 import { asyncHandler } from '../utils/http.js';
-import { counterBody, counterIdParams, historyQuery, incrementBody } from '../validators/schemas.js';
+import {
+  addBody,
+  counterBody,
+  counterIdParams,
+  historyQuery,
+  incrementBody,
+  setTodayBody,
+} from '../validators/schemas.js';
 
 const router = Router();
 
@@ -21,6 +28,8 @@ router.delete('/:id', own, asyncHandler(c.deleteCounter));
 
 router.get('/:id/today', own, asyncHandler(c.getToday));
 router.post('/:id/increment', own, validate({ body: incrementBody }), asyncHandler(c.increment));
+router.post('/:id/add', own, validate({ body: addBody }), asyncHandler(c.add));
+router.post('/:id/set-today', own, validate({ body: setTodayBody }), asyncHandler(c.setToday));
 router.post('/:id/reset-today', own, asyncHandler(c.resetToday));
 
 router.get('/:id/history', own, validate({ query: historyQuery }), asyncHandler(c.history));

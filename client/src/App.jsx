@@ -5,8 +5,9 @@ import { ProtectedRoute, PublicOnlyRoute } from './components/RouteGuards.jsx';
 import CounterPage from './pages/CounterPage.jsx';
 import CountersPage from './pages/CountersPage.jsx';
 import SettingsPage from './pages/SettingsPage.jsx';
-import { LoginPage, RegisterPage } from './pages/AuthPages.jsx';
+import { ForgotPasswordPage, LoginPage, RegisterPage, ResetPasswordPage } from './pages/AuthPages.jsx';
 import { EmptyState, LoadingState } from './components/States.jsx';
+import VerifyEmailPage from './pages/VerifyEmailPage.jsx';
 
 // Recharts is heavy; load the History page (and its charts) on demand so the
 // counter screen – what people open most on their phones – loads fast.
@@ -32,7 +33,12 @@ export default function App() {
       <Route element={<PublicOnlyRoute />}>
         <Route path="/login" element={<LoginPage />} />
         <Route path="/register" element={<RegisterPage />} />
+        <Route path="/forgot-password" element={<ForgotPasswordPage />} />
       </Route>
+
+      {/* Opened from the reset email – works whether or not someone is logged in here. */}
+      <Route path="/reset-password" element={<ResetPasswordPage />} />
+      <Route path="/verify-email" element={<VerifyEmailPage />} />
 
       <Route element={<ProtectedRoute />}>
         <Route element={<Layout />}>

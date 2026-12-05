@@ -157,8 +157,37 @@ export function useTodayCount(counterId, timezone) {
     );
   }, [counterId, status, mutate, setCount]);
 
+  /** Add a typed number in one go (e.g. +25). Resolves true when saved. */
+  const addAmount = useCallback(
+    (amount) => {
+      if (!counterId || status !== 'ready' || !Number.isInteger(amount) || amount < 1) return Promise.resolve(false);
+      return mutate(
+        () => countersApi.add(counterId, amount),
+        () => setCount(countRef.current + amount),
+        () => setCount(Math.max(0, countRef.current - amount)),
+        'Couldn’t add that number'
+      );
+    },
+    [counterId, status, mutate, setCount]
+  );
+
+  /** Replace today's total with a typed number. Resolves true when saved. */
+  const setTotal = useCallback(
+    (value) => {
+      if (!counterId || status !== 'ready' || !Number.isInteger(value) || value < 0) return Promise.resolve(false);
+      const previous = countRef.current;
+      return mutate(
+        () => countersApi.setToday(counterId, value),
+        () => setCount(value),
+        () => setCount(previous),
+        'Couldn’t save today’s total'
+      );
+    },
+    [counterId, status, mutate, setCount]
+  );
+
   const increment = useCallback(() => change(1), [change]);
   const decrement = useCallback(() => change(-1), [change]);
 
-  return { status, error, count, date, increment, decrement, reset, reload: load };
+  return { status, error, count, date, increment, decrement, addAmount, setTotal, reset, reload: load };
 }

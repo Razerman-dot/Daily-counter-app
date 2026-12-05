@@ -24,6 +24,21 @@ const schema = z.object({
   DEFAULT_TIMEZONE: z.string().default('Africa/Lagos'),
   // Number of reverse proxies in front of the app (Render = 1; Vercel rewrite + Render = 2).
   TRUST_PROXY_HOPS: z.coerce.number().int().min(0).max(5).default(1),
+
+  // Public URL of the web app, used to build password-reset links.
+  // Defaults to the first CLIENT_ORIGIN.
+  APP_URL: z.string().optional(),
+  // How long a password-reset link stays valid, in minutes.
+  RESET_TOKEN_TTL_MINUTES: z.coerce.number().int().min(5).max(1440).default(30),
+
+  // Outgoing email (password reset / "password changed" notices).
+  // Leave SMTP_HOST empty in development: emails are printed to the console instead.
+  SMTP_HOST: z.string().optional(),
+  SMTP_PORT: z.preprocess((v) => (v === '' ? undefined : v), z.coerce.number().int().positive().default(587)),
+  SMTP_SECURE: boolish,
+  SMTP_USER: z.string().optional(),
+  SMTP_PASS: z.string().optional(),
+  MAIL_FROM: z.string().default('Daily Counter <no-reply@dailycounter.app>'),
 });
 
 // Tests run without a .env file, so give them safe defaults.
@@ -52,6 +67,7 @@ export const env = {
   clientOrigins: raw.CLIENT_ORIGIN.split(',')
     .map((o) => o.trim().replace(/\/$/, ''))
     .filter(Boolean),
+  appUrl: (raw.APP_URL || raw.CLIENT_ORIGIN.split(',')[0]).trim().replace(/\/$/, ''),
   cookie: {
     sameSite: raw.COOKIE_SAMESITE || (isProd ? 'none' : 'lax'),
     // SameSite=None cookies are rejected by browsers unless Secure is set.

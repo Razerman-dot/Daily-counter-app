@@ -5,8 +5,9 @@ import { useCounters } from '../context/CountersContext.jsx';
 import { useTodayCount } from '../hooks/useTodayCount.js';
 import CounterSwitcher from '../components/CounterSwitcher.jsx';
 import ConfirmDialog from '../components/ConfirmDialog.jsx';
+import EnterCountDialog from '../components/EnterCountDialog.jsx';
 import { EmptyState, ErrorState, LoadingState } from '../components/States.jsx';
-import { CounterIcon, MinusIcon, PlusIcon, ResetIcon } from '../components/Icons.jsx';
+import { CounterIcon, KeypadIcon, MinusIcon, PlusIcon, ResetIcon } from '../components/Icons.jsx';
 import { formatDay } from '../lib/date.js';
 
 /** Main screen: today's count for the selected counter. */
@@ -48,7 +49,8 @@ function CounterPanel({ counter, timezone }) {
   const { setTodayCount } = useCounters();
   const today = useTodayCount(counter.id, timezone);
   const [confirmReset, setConfirmReset] = useState(false);
-  const { status, count, date, increment, decrement, reset } = today;
+  const [entering, setEntering] = useState(false);
+  const { status, count, date, increment, decrement, addAmount, setTotal, reset } = today;
 
   // Keep the counters list (and its "today" badges) in sync.
   useEffect(() => {
@@ -76,6 +78,18 @@ function CounterPanel({ counter, timezone }) {
 
   if (status === 'loading') return <LoadingState label="Loading today’s count…" />;
   if (status === 'error') return <ErrorState error={today.error} onRetry={() => today.reload()} />;
+
+  const handleAdd = async (n) => {
+    const ok = await addAmount(n);
+    if (ok) toast.success(`Added ${n.toLocaleString()}`);
+    return ok;
+  };
+
+  const handleSet = async (n) => {
+    const ok = await setTotal(n);
+    if (ok) toast.success(`Today’s total set to ${n.toLocaleString()}`);
+    return ok;
+  };
 
   const handleReset = async () => {
     const ok = await reset();
@@ -122,19 +136,33 @@ function CounterPanel({ counter, timezone }) {
         </button>
       </div>
 
-      <button
-        type="button"
-        className="btn-ghost mt-8 text-rose-600 hover:bg-rose-50 dark:text-rose-400 dark:hover:bg-rose-500/10"
-        onClick={() => setConfirmReset(true)}
-        disabled={count === 0}
-      >
-        <ResetIcon className="h-4 w-4" /> Reset today
-      </button>
+      <div className="mt-8 flex flex-wrap items-center justify-center gap-2">
+        <button type="button" className="btn-secondary" onClick={() => setEntering(true)}>
+          <KeypadIcon className="h-4 w-4" /> Enter a number
+        </button>
+        <button
+          type="button"
+          className="btn-ghost text-rose-600 hover:bg-rose-50 dark:text-rose-400 dark:hover:bg-rose-500/10"
+          onClick={() => setConfirmReset(true)}
+          disabled={count === 0}
+        >
+          <ResetIcon className="h-4 w-4" /> Reset today
+        </button>
+      </div>
 
       <p className="mt-4 hidden text-xs text-slate-400 sm:block">
         Tip: press <kbd className="rounded border px-1 dark:border-slate-700">↑</kbd> /{' '}
         <kbd className="rounded border px-1 dark:border-slate-700">↓</kbd> to count from the keyboard
       </p>
+
+      <EnterCountDialog
+        open={entering}
+        current={count}
+        counterName={counter.name}
+        onAdd={handleAdd}
+        onSet={handleSet}
+        onClose={() => setEntering(false)}
+      />
 
       <ConfirmDialog
         open={confirmReset}

@@ -51,6 +51,24 @@ export async function incrementDay({ userId, counterId, date, amount }) {
   return { date, count: current, applied: false };
 }
 
+/**
+ * Replace a day's count with an exact number the user typed in.
+ * One atomic upsert, so it can't create a duplicate record for the day.
+ */
+export async function setDayCount({ userId, counterId, date, count }) {
+  if (!Number.isInteger(count) || count < 0) {
+    throw new TypeError('count must be a whole number ≥ 0');
+  }
+  const doc = await withDuplicateRetry(() =>
+    DailyCount.findOneAndUpdate(
+      { userId, counterId, date },
+      { $set: { count } },
+      { upsert: true, new: true, setDefaultsOnInsert: true, lean: true }
+    )
+  );
+  return { date, count: doc.count };
+}
+
 /** Set a day's count back to 0 (keeps the record so the day stays visible). */
 export async function resetDay({ userId, counterId, date }) {
   await DailyCount.updateOne({ userId, counterId, date }, { $set: { count: 0 } });

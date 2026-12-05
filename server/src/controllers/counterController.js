@@ -1,6 +1,7 @@
 import { Counter } from '../models/Counter.js';
 import { DailyCount } from '../models/DailyCount.js';
-import { getDayCount, incrementDay, listDays, resetDay } from '../services/countService.js';
+import { getDayCount, incrementDay, listDays, resetDay, setDayCount } from '../services/countService.js';
+import { MAX_TYPED_COUNT } from '../validators/schemas.js';
 import { computeStats } from '../utils/stats.js';
 import { addDays, dayRange, diffDays, todayInTz } from '../utils/date.js';
 import { slugify, toCsv } from '../utils/csv.js';
@@ -89,6 +90,23 @@ export async function increment(req, res) {
   const key = todayKey(req);
   const result = await incrementDay({ ...key, amount: req.valid.body.amount });
   res.json({ counterId: req.counter.id, timezone: req.user.timezone, ...result });
+}
+
+/** POST /api/counters/:id/add  { amount } – add a typed number in one go. */
+export async function add(req, res) {
+  const key = todayKey(req);
+  const current = await getDayCount(key);
+  if (current + req.valid.body.amount > MAX_TYPED_COUNT) {
+    throw new HttpError(400, `Today’s total can be at most ${MAX_TYPED_COUNT.toLocaleString('en-US')}`);
+  }
+  const result = await incrementDay({ ...key, amount: req.valid.body.amount });
+  res.json({ counterId: req.counter.id, timezone: req.user.timezone, ...result });
+}
+
+/** POST /api/counters/:id/set-today  { count } – replace today's total. */
+export async function setToday(req, res) {
+  const result = await setDayCount({ ...todayKey(req), count: req.valid.body.count });
+  res.json({ counterId: req.counter.id, timezone: req.user.timezone, applied: true, ...result });
 }
 
 /** POST /api/counters/:id/reset-today */

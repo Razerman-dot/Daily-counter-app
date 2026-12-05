@@ -15,6 +15,27 @@ export const authLimiter = rateLimit({
   message: { error: 'Too many attempts. Please try again in a few minutes.' },
 });
 
+/**
+ * "Forgot password" emails: 5 requests / hour / IP. Every request counts
+ * (the reply is always 200), so this stops someone flooding an inbox.
+ */
+export const passwordResetLimiter = rateLimit({
+  windowMs: 60 * 60 * 1000,
+  limit: env.isTest ? 1000 : 5,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  message: { error: 'Too many reset requests. Please wait a while and try again.' },
+});
+
+/** "Resend confirmation email" / change-email requests: 5 per hour per IP. */
+export const emailLimiter = rateLimit({
+  windowMs: 60 * 60 * 1000,
+  limit: env.isTest ? 1000 : 5,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  message: { error: 'Too many emails requested. Please wait a while and try again.' },
+});
+
 /** Generous global limit to blunt abuse without bothering fast tappers. */
 export const apiLimiter = rateLimit({
   windowMs: 60 * 1000,

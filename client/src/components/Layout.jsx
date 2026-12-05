@@ -3,6 +3,7 @@ import toast from 'react-hot-toast';
 import { useAuth } from '../context/AuthContext.jsx';
 import { CountersProvider } from '../context/CountersContext.jsx';
 import ThemeToggle from './ThemeToggle.jsx';
+import VerifyEmailBanner from './VerifyEmailBanner.jsx';
 import { ChartIcon, CounterIcon, ListIcon, LogoutIcon, SettingsIcon } from './Icons.jsx';
 
 const NAV = [
@@ -70,6 +71,8 @@ export default function Layout() {
             </div>
           </div>
         </header>
+
+        <VerifyEmailBanner />
 
         <main className="mx-auto w-full max-w-4xl flex-1 px-4 pb-28 pt-4 sm:pb-10">
           <Outlet />

@@ -4,10 +4,12 @@ import mongoose from 'mongoose';
 import { isValidDayKey, isValidTimeZone } from '../utils/date.js';
 
 const email = z.string().trim().toLowerCase().email('Enter a valid email').max(254);
+/** Rules for any NEW password (register, reset, change). Login accepts any string. */
 const password = z
   .string()
   .min(8, 'Password must be at least 8 characters')
-  .max(128, 'Password must be at most 128 characters');
+  .max(128, 'Password must be at most 128 characters')
+  .refine((v) => /[A-Za-z]/.test(v) && /\d/.test(v), 'Password must include at least one letter and one number');
 const name = z.string().trim().min(1, 'Name is required').max(60, 'Name is too long');
 const timezone = z.string().refine(isValidTimeZone, 'Unknown timezone');
 const dayKey = z.string().refine(isValidDayKey, 'Dates must be in YYYY-MM-DD format');
@@ -22,7 +24,39 @@ export const registerBody = z.object({
 export const loginBody = z.object({
   email,
   password: z.string().min(1, 'Password is required').max(128),
+  // Keep me logged in after the browser is closed (default: yes).
+  remember: z.boolean().optional().default(true),
 });
+
+export const forgotPasswordBody = z.object({ email });
+
+export const resetPasswordBody = z.object({
+  token: z.string().regex(/^[a-f0-9]{64}$/i, 'This reset link is invalid or has expired'),
+  password,
+});
+
+export const verifyEmailBody = z.object({
+  token: z.string().regex(/^[a-f0-9]{64}$/i, 'This confirmation link is invalid or has expired'),
+});
+
+export const changeEmailBody = z.object({
+  newEmail: email,
+  password: z.string().min(1, 'Enter your current password').max(128),
+});
+
+export const deleteAccountBody = z.object({
+  password: z.string().min(1, 'Enter your password to confirm').max(128),
+});
+
+export const changePasswordBody = z
+  .object({
+    currentPassword: z.string().min(1, 'Enter your current password').max(128),
+    newPassword: password,
+  })
+  .refine((v) => v.currentPassword !== v.newPassword, {
+    message: 'New password must be different from your current password',
+    path: ['newPassword'],
+  });
 
 export const updateMeBody = z
   .object({ name: name.optional(), timezone: timezone.optional() })
@@ -41,6 +75,22 @@ export const incrementBody = z.object({
     errorMap: () => ({ message: 'amount must be 1 or -1' }),
   }),
 });
+
+/** Biggest number someone can type in at once (and the cap for a day's total). */
+export const MAX_TYPED_COUNT = 1_000_000;
+
+const typedNumber = (field, min) =>
+  z
+    .number({ invalid_type_error: `${field} must be a number`, required_error: `${field} is required` })
+    .int(`${field} must be a whole number`)
+    .min(min, min === 0 ? `${field} can’t be negative` : `${field} must be at least ${min}`)
+    .max(MAX_TYPED_COUNT, `${field} can be at most ${MAX_TYPED_COUNT.toLocaleString('en-US')}`);
+
+/** POST /:id/add – add a typed amount in one go (e.g. +25). */
+export const addBody = z.object({ amount: typedNumber('Amount', 1) });
+
+/** POST /:id/set-today – replace today's total with a typed number. */
+export const setTodayBody = z.object({ count: typedNumber('Count', 0) });
 
 export const historyQuery = z
   .object({ from: dayKey.optional(), to: dayKey.optional() })

@@ -9,6 +9,16 @@ export const authApi = {
   logout: () => data(api.post('/auth/logout')),
   me: () => data(api.get('/auth/me')).then((d) => d.user),
   updateMe: (body) => data(api.patch('/auth/me', body)).then((d) => d.user),
+  logoutAll: () => data(api.post('/auth/logout-all')),
+  forgotPassword: (email) => data(api.post('/auth/forgot-password', { email })),
+  resetPassword: (token, password) => data(api.post('/auth/reset-password', { token, password })),
+  changePassword: (currentPassword, newPassword) =>
+    data(api.patch('/auth/change-password', { currentPassword, newPassword })).then((d) => d.user),
+  verifyEmail: (token) => data(api.post('/auth/verify-email', { token })),
+  resendVerification: () => data(api.post('/auth/resend-verification')),
+  changeEmail: (newEmail, password) => data(api.post('/auth/change-email', { newEmail, password })),
+  cancelEmailChange: () => data(api.delete('/auth/change-email')).then((d) => d.user),
+  deleteAccount: (password) => data(api.delete('/auth/me', { data: { password } })),
 };
 
 export const countersApi = {
@@ -19,6 +29,8 @@ export const countersApi = {
 
   today: (id) => data(api.get(`/counters/${id}/today`)),
   increment: (id, amount) => data(api.post(`/counters/${id}/increment`, { amount })),
+  add: (id, amount) => data(api.post(`/counters/${id}/add`, { amount })),
+  setToday: (id, count) => data(api.post(`/counters/${id}/set-today`, { count })),
   resetToday: (id) => data(api.post(`/counters/${id}/reset-today`)),
 
   history: (id, params) => data(api.get(`/counters/${id}/history`, { params })),

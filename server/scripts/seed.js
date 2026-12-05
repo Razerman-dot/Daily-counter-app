@@ -39,7 +39,7 @@ async function main() {
     await existing.deleteOne();
   }
 
-  const user = new User({ name: DEMO.name, email: DEMO.email, timezone: DEMO.timezone });
+  const user = new User({ name: DEMO.name, email: DEMO.email, timezone: DEMO.timezone, emailVerified: true });
   await user.setPassword(DEMO.password);
   await user.save();
 

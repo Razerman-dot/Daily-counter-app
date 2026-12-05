@@ -61,6 +61,25 @@ export const CalendarIcon = make(
     <path d="M16 2v4M8 2v4M3 10h18" />
   </>
 );
+export const EyeIcon = make(
+  <>
+    <path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z" />
+    <circle cx="12" cy="12" r="3" />
+  </>
+);
+export const EyeOffIcon = make(
+  <>
+    <path d="M10.6 5.1A9.8 9.8 0 0 1 12 5c6.4 0 10 7 10 7a17.6 17.6 0 0 1-2.9 3.9M6.6 6.6A17.4 17.4 0 0 0 2 12s3.6 7 10 7a9.6 9.6 0 0 0 5.4-1.6" />
+    <path d="M9.9 9.9a3 3 0 0 0 4.2 4.2M2 2l20 20" />
+  </>
+);
+export const CheckIcon = make(<path d="M20 6 9 17l-5-5" />);
+export const KeypadIcon = make(
+  <>
+    <rect x="3" y="3" width="18" height="18" rx="2" />
+    <path d="M7 8h.01M12 8h.01M17 8h.01M7 12h.01M12 12h.01M17 12h.01M7 16h.01M12 16h5" />
+  </>
+);
 export const AlertIcon = make(
   <>
     <circle cx="12" cy="12" r="9" />
