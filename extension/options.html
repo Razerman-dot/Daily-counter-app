@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Daily Counter – Quick count</title>
+    <link rel="stylesheet" href="options.css" />
+  </head>
+  <body>
+    <main>
+      <header>
+        <img src="icons/icon-48.png" alt="" width="40" height="40" />
+        <div>
+          <h1>Daily Counter – Quick count</h1>
+          <p class="muted">Add +1 to your Daily Counter with one click or one keypress – for example right after “Mark as Applied”.</p>
+        </div>
+      </header>
+
+      <form id="form" novalidate>
+        <section>
+          <h2>1. Connect to your counter</h2>
+          <p class="muted">
+            In Daily Counter, open <strong>Counters</strong>, tap the <strong>link icon</strong> next to the counter you want (e.g.
+            “Applications”) and choose <strong>Create counting key</strong>. Paste the key here.
+          </p>
+          <label for="key">Counting key</label>
+          <div class="row">
+            <input id="key" type="password" autocomplete="off" spellcheck="false" placeholder="dck_…" />
+            <button type="button" id="toggleKey" class="secondary" aria-pressed="false">Show</button>
+          </div>
+          <details>
+            <summary>Advanced</summary>
+            <label for="apiBase">App address</label>
+            <input id="apiBase" type="url" spellcheck="false" />
+            <p class="muted small">Only change this if you run Daily Counter somewhere else.</p>
+          </details>
+        </section>
+
+        <section>
+          <h2>2. How to count</h2>
+          <ul class="ways">
+            <li>
+              <strong>Click the Daily Counter icon</strong> in Chrome’s toolbar → +1. Pin it: click the puzzle-piece icon, then the pin next
+              to “Daily Counter”.
+            </li>
+            <li><strong id="plusKey">Alt+Shift+A</strong> anywhere in Chrome → +1</li>
+            <li><strong id="undoKey">Alt+Shift+Z</strong> → undo the last count (or right-click the icon → Undo)</li>
+          </ul>
+          <p class="muted small">The number on the icon is today’s total. <button type="button" id="shortcuts" class="link">Change the keys</button></p>
+        </section>
+
+        <section>
+          <h2>3. Also count a button on a website <span class="muted">(optional)</span></h2>
+          <p class="muted small">
+            For a button that is <em>on the web page itself</em>, e.g. a job site’s “Submit application”. This can’t see buttons inside
+            other extensions’ side panels (like GlobLinkr’s “Mark as Applied”) – use the icon or shortcut for those.
+          </p>
+          <label for="site">Website</label>
+          <input id="site" type="text" spellcheck="false" placeholder="e.g. jobs.smartrecruiters.com – leave empty to skip" />
+
+          <label for="countText">Button that adds +1</label>
+          <input id="countText" type="text" placeholder="Submit application" />
+
+          <label for="undoText">Button that undoes it (optional)</label>
+          <input id="undoText" type="text" />
+
+          <label class="check">
+            <input id="matchContains" type="checkbox" />
+            Also count buttons that <em>contain</em> this text
+          </label>
+        </section>
+
+        <div class="actions">
+          <button type="submit" id="save">Save</button>
+          <button type="button" id="test" class="secondary">Test connection</button>
+        </div>
+        <p id="status" role="status" aria-live="polite"></p>
+      </form>
+
+      <footer class="muted small">
+        The key can only add to or undo today’s count on that one counter – it can’t log in or see your history. Two presses within about a
+        second count once.
+      </footer>
+    </main>
+    <script src="lib.js"></script>
+    <script src="options.js"></script>
+  </body>
+</html>

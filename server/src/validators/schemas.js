@@ -95,3 +95,11 @@ export const setTodayBody = z.object({ count: typedNumber('Count', 0) });
 export const historyQuery = z
   .object({ from: dayKey.optional(), to: dayKey.optional() })
   .refine((q) => !q.from || !q.to || q.from <= q.to, '`from` must be on or before `to`');
+
+/** POST /api/hook/count – +1 (default) or -1 to undo. */
+export const hookCountBody = z.object({
+  amount: z
+    .union([z.literal(1), z.literal(-1)], { errorMap: () => ({ message: 'amount must be 1 or -1' }) })
+    .optional()
+    .default(1),
+});

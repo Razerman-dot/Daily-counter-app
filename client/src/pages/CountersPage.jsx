@@ -1,10 +1,11 @@
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import { useCounters } from '../context/CountersContext.jsx';
 import ConfirmDialog from '../components/ConfirmDialog.jsx';
 import { EmptyState, ErrorState, LoadingState } from '../components/States.jsx';
-import { EditIcon, ListIcon, PlusIcon, TrashIcon } from '../components/Icons.jsx';
+import ConnectDialog from '../components/ConnectDialog.jsx';
+import { EditIcon, LinkIcon, ListIcon, PlusIcon, TrashIcon } from '../components/Icons.jsx';
 
 /** Create, rename and delete counters. */
 export default function CountersPage() {
@@ -13,6 +14,10 @@ export default function CountersPage() {
   const [name, setName] = useState('');
   const [creating, setCreating] = useState(false);
   const [toDelete, setToDelete] = useState(null);
+  const [connectId, setConnectId] = useState(null);
+  // Read from the live list so the dialog reflects key changes immediately.
+  const toConnect = counters.find((c) => c.id === connectId) || null;
+  const closeConnect = useCallback(() => setConnectId(null), []);
 
   const handleCreate = async (e) => {
     e.preventDefault();
@@ -73,17 +78,19 @@ export default function CountersPage() {
                 navigate('/');
               }}
               onDelete={() => setToDelete(c)}
+              onConnect={() => setConnectId(c.id)}
             />
           ))}
         </ul>
       )}
 
       <DeleteDialog counter={toDelete} onClose={() => setToDelete(null)} />
+      <ConnectDialog counter={toConnect} onClose={closeConnect} />
     </div>
   );
 }
 
-function CounterRow({ counter, active, onOpen, onDelete }) {
+function CounterRow({ counter, active, onOpen, onDelete, onConnect }) {
   const { rename } = useCounters();
   const [editing, setEditing] = useState(false);
   const [value, setValue] = useState(counter.name);
@@ -148,8 +155,20 @@ function CounterRow({ counter, active, onOpen, onDelete }) {
         </span>
         <span className="min-w-0">
           <span className="block truncate font-medium">{counter.name}</span>
-          <span className="block text-xs text-slate-500">today{active ? ' · selected' : ''}</span>
+          <span className="block text-xs text-slate-500">
+            today{active ? ' · selected' : ''}
+            {counter.key ? ' · connected' : ''}
+          </span>
         </span>
+      </button>
+      <button
+        type="button"
+        className={`btn-ghost h-10 w-10 !p-0 ${counter.key ? 'text-brand-600 dark:text-brand-400' : ''}`}
+        onClick={onConnect}
+        aria-label={`Connect ${counter.name} to other apps`}
+        title="Connect to other apps"
+      >
+        <LinkIcon className="h-4 w-4" />
       </button>
       <button type="button" className="btn-ghost h-10 w-10 !p-0" onClick={() => setEditing(true)} aria-label={`Rename ${counter.name}`}>
         <EditIcon className="h-4 w-4" />

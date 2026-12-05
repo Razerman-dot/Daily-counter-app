@@ -33,6 +33,10 @@ export const countersApi = {
   setToday: (id, count) => data(api.post(`/counters/${id}/set-today`, { count })),
   resetToday: (id) => data(api.post(`/counters/${id}/reset-today`)),
 
+  /** Counting key for other apps. The key is only returned by createKey, once. */
+  createKey: (id) => data(api.post(`/counters/${id}/key`)),
+  revokeKey: (id) => data(api.delete(`/counters/${id}/key`)).then((d) => d.counter),
+
   history: (id, params) => data(api.get(`/counters/${id}/history`, { params })),
   stats: (id) => data(api.get(`/counters/${id}/stats`)),
 

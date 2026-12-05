@@ -1,0 +1,27 @@
+{
+  "manifest_version": 3,
+  "name": "Daily Counter – Quick count",
+  "short_name": "Daily Counter",
+  "version": "1.0.0",
+  "description": "Add +1 to your Daily Counter with one click on the toolbar icon or Alt+Shift+A – e.g. right after “Mark as Applied”.",
+  "permissions": ["storage", "scripting", "activeTab", "contextMenus"],
+  "host_permissions": ["https://daily-counter-app.vercel.app/*"],
+  "optional_host_permissions": ["*://*/*"],
+  "background": { "service_worker": "background.js" },
+  "options_page": "options.html",
+  "action": {
+    "default_title": "Daily Counter: click to count +1",
+    "default_icon": { "16": "icons/icon-16.png", "32": "icons/icon-32.png" }
+  },
+  "commands": {
+    "count-plus-one": {
+      "suggested_key": { "default": "Alt+Shift+A" },
+      "description": "Count +1"
+    },
+    "undo-one": {
+      "suggested_key": { "default": "Alt+Shift+Z" },
+      "description": "Undo the last count (−1)"
+    }
+  },
+  "icons": { "16": "icons/icon-16.png", "32": "icons/icon-32.png", "48": "icons/icon-48.png", "128": "icons/icon-128.png" }
+}

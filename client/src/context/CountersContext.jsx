@@ -75,9 +75,14 @@ export function CountersProvider({ children }) {
     setCounters((list) => list.map((c) => (c.id === id && c.today !== today ? { ...c, today } : c)));
   }, []);
 
+  /** Merge fresh fields from the server into one counter (e.g. its counting-key info). */
+  const updateCounter = useCallback((id, fields) => {
+    setCounters((list) => list.map((c) => (c.id === id ? { ...c, ...fields } : c)));
+  }, []);
+
   const value = useMemo(
-    () => ({ counters, status, error, selected, setSelectedId, refresh, create, rename, remove, setTodayCount }),
-    [counters, status, error, selected, setSelectedId, refresh, create, rename, remove, setTodayCount]
+    () => ({ counters, status, error, selected, setSelectedId, refresh, create, rename, remove, setTodayCount, updateCounter }),
+    [counters, status, error, selected, setSelectedId, refresh, create, rename, remove, setTodayCount, updateCounter]
   );
   return <CountersContext.Provider value={value}>{children}</CountersContext.Provider>;
 }

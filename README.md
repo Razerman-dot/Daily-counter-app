@@ -168,9 +168,47 @@ All endpoints are under `/api`. Writes (POST/PATCH/DELETE) must send
 | GET | `/counters/:id/history?from=YYYY-MM-DD&to=YYYY-MM-DD` | every day in range (gaps = 0); default last 30 days, max 366 |
 | GET | `/counters/:id/stats` | today, week, month, allTime, dailyAverage, bestDay, currentStreak, longestStreak |
 | GET | `/counters/:id/export.csv` | optional `from` / `to` |
+| POST | `/counters/:id/key` | create/replace the counter's counting key – the key is returned **once** |
+| DELETE | `/counters/:id/key` | turn the counting key off |
 | GET | `/health` | DB connectivity, for the host's health check |
 
+**Counting from other apps** (no login cookie, no `X-Requested-With`; send the counter's key):
+
+| Method | Path | Notes |
+| --- | --- | --- |
+| POST | `/hook/count` | header `Authorization: Bearer dck_…`, body `{ amount?: 1 \| -1 }` (default 1) → `{ counter, date, count, applied }` |
+| GET | `/hook/status` | same header → `{ counter, date, count, timezone }`, changes nothing |
+
+A counting key can only add to / undo today's count of its own counter. Only its SHA-256 hash is stored;
+it's rate-limited (60/min) and can be replaced or turned off at any time from the Counters page.
+
 Errors are always `{ "error": "message", "details"?: [{ field, message }] }`.
+
+## Chrome extension: count with one click (e.g. after "Mark as Applied")
+
+The `extension/` folder is a small Chrome extension that adds +1 to a counter:
+
+- **click its toolbar icon** (the badge shows today's total), or
+- press **Alt+Shift+A** anywhere in Chrome (**Alt+Shift+Z** or right-click the icon → *Undo* subtracts 1), or
+- optionally, click a chosen button **on a web page** (e.g. a job site's "Submit application").
+
+> Chrome doesn't let one extension see clicks inside another extension's panel, so a button like
+> GlobLinkr Copilot's "Mark as Applied" can't be detected automatically – click the icon or press the
+> shortcut right after it.
+
+**Install (about 2 minutes):**
+
+1. In Daily Counter, open **Counters**, tap the **link icon** next to a counter (e.g. create one called
+   "Applications" first) → **Create counting key** → **Copy**.
+2. In Chrome go to `chrome://extensions`, switch on **Developer mode** (top right), click **Load unpacked**
+   and choose the `extension` folder.
+3. The settings page opens: paste the key, click **Save**, then **Test connection**.
+4. Pin it: click the puzzle-piece icon in the toolbar → the pin next to **Daily Counter**.
+5. Optional: change the shortcuts at `chrome://extensions/shortcuts`.
+
+After updating the files, click the ↻ reload button on the extension's card in `chrome://extensions`.
+
+Tests for the extension's matching rules: `node --test "extension/tests/*.test.mjs"`.
 
 ## Security notes
 
@@ -258,4 +296,11 @@ client/
     hooks/                 useTodayCount (optimistic + day rollover), useAsync
     components/            Layout, guards, dialogs, chart, calendar, states
     pages/                 Counter, History, Counters, Settings, Login/Register
+extension/                 Chrome extension (Manifest V3)
+  manifest.json            permissions, Alt+Shift+A / Alt+Shift+Z shortcuts
+  background.js            counts via /api/hook, badge, toasts, right-click menu
+  content.js               optional: counts a chosen button on a chosen website
+  options.html/.js/.css    settings page (key, shortcuts, optional website button)
+  lib.js                   shared rules (button matching, site/address cleanup)
+  tests/                   node:test suite for lib.js
 ```

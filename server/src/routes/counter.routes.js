@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import * as c from '../controllers/counterController.js';
+import * as hook from '../controllers/hookController.js';
 import { requireAuth } from '../middleware/auth.js';
 import { validate } from '../middleware/validate.js';
 import { asyncHandler } from '../utils/http.js';
@@ -31,6 +32,10 @@ router.post('/:id/increment', own, validate({ body: incrementBody }), asyncHandl
 router.post('/:id/add', own, validate({ body: addBody }), asyncHandler(c.add));
 router.post('/:id/set-today', own, validate({ body: setTodayBody }), asyncHandler(c.setToday));
 router.post('/:id/reset-today', own, asyncHandler(c.resetToday));
+
+// Counting key for other apps (e.g. the Chrome extension)
+router.post('/:id/key', own, asyncHandler(hook.createKey));
+router.delete('/:id/key', own, asyncHandler(hook.revokeKey));
 
 router.get('/:id/history', own, validate({ query: historyQuery }), asyncHandler(c.history));
 router.get('/:id/stats', own, asyncHandler(c.stats));

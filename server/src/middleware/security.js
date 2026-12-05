@@ -58,3 +58,15 @@ export function requireAjaxHeader(req, _res, next) {
   if (req.get('X-Requested-With') === 'XMLHttpRequest') return next();
   next(new HttpError(403, 'Missing X-Requested-With header'));
 }
+
+/**
+ * Counting from other apps (Chrome extension): 60 requests / minute / IP.
+ * Plenty for clicking "Mark as applied", and caps abuse of a leaked key.
+ */
+export const hookLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  limit: env.isTest ? 100_000 : 60,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  message: { error: 'Too many counts in a short time. Please slow down.' },
+});

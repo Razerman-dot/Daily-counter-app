@@ -11,6 +11,7 @@ import mongoose from 'mongoose';
 import { env } from './config/env.js';
 import authRoutes from './routes/auth.routes.js';
 import counterRoutes from './routes/counter.routes.js';
+import hookRoutes from './routes/hook.routes.js';
 import { apiLimiter, requireAjaxHeader } from './middleware/security.js';
 import { errorHandler, notFound } from './middleware/errors.js';
 
@@ -55,6 +56,10 @@ export function createApp() {
     const dbUp = mongoose.connection.readyState === 1;
     res.status(dbUp ? 200 : 503).json({ ok: dbUp, uptime: process.uptime() });
   });
+
+  // Other apps (Chrome extension) count with a key instead of the login
+  // cookie, so they skip the cookie-only CSRF check below.
+  app.use('/api/hook', hookRoutes);
 
   app.use('/api', apiLimiter, requireAjaxHeader);
   app.use('/api/auth', authRoutes);
