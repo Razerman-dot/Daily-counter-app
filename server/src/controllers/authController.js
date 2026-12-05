@@ -131,8 +131,9 @@ export async function forgotPassword(req, res) {
   const user = await User.findOne({ email });
 
   if (user) {
-    const token = user.createResetToken(env.RESET_TOKEN_TTL_MINUTES);
-    await user.save();
+    // Earlier links (up to the last few) keep working, so a second request
+    // while the first email is slow to arrive doesn't break the first link.
+    const token = await User.addResetToken(user._id, env.RESET_TOKEN_TTL_MINUTES);
     const link = `${env.appUrl}/reset-password?token=${token}`;
     sendMailInBackground({
       to: user.email,
@@ -151,11 +152,11 @@ export async function forgotPassword(req, res) {
 export async function resetPassword(req, res) {
   const { token, password } = req.valid.body;
 
-  // Atomically claim the token so it can only ever be used once, even if the
-  // link is submitted twice at the same moment.
+  // Atomically claim the token and cancel EVERY outstanding link in the same
+  // step, so a link works only once – even if submitted twice at the same moment.
   const user = await User.findOneAndUpdate(
-    { resetTokenHash: hashResetToken(token), resetTokenExpires: { $gt: new Date() } },
-    { $unset: { resetTokenHash: 1, resetTokenExpires: 1 } },
+    { resetTokens: { $elemMatch: { hash: hashResetToken(token), expires: { $gt: new Date() } } } },
+    { $unset: { resetTokens: 1 } },
     { new: true }
   ).select('+passwordHash');
   if (!user) throw new HttpError(400, INVALID_RESET_LINK);

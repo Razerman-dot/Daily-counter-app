@@ -4,6 +4,9 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="theme-color" content="#4f46e5" />
+    <!-- Send only "https://site" as the Referer, never the full address: pages like
+         /reset-password?token=… must not leak their one-time link to logs or other sites. -->
+    <meta name="referrer" content="strict-origin" />
     <meta name="description" content="Count anything, one tap at a time, with a daily history." />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />

@@ -14,6 +14,14 @@ import counterRoutes from './routes/counter.routes.js';
 import { apiLimiter, requireAjaxHeader } from './middleware/security.js';
 import { errorHandler, notFound } from './middleware/errors.js';
 
+/**
+ * Apache "combined" log format WITHOUT the Referer header. The referer of
+ * requests from /reset-password?token=… or /verify-email?token=… would put
+ * one-time secret links into the logs. (API URLs themselves never carry them:
+ * tokens are always sent in the request body.)
+ */
+const LOG_FORMAT = ':remote-addr - [:date[clf]] ":method :url HTTP/:http-version" :status :res[content-length] - :response-time ms ":user-agent"';
+
 export function createApp() {
   const app = express();
 
@@ -40,7 +48,7 @@ export function createApp() {
   );
   app.use(express.json({ limit: '10kb' }));
   app.use(cookieParser());
-  if (!env.isTest) app.use(morgan(env.isProd ? 'combined' : 'dev'));
+  if (!env.isTest) app.use(morgan(env.isProd ? LOG_FORMAT : 'dev'));
 
   // Health check (used by Render/Railway). Reports DB connectivity.
   app.get('/api/health', (_req, res) => {

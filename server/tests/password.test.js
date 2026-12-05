@@ -149,10 +149,11 @@ describe('forgot / reset password', () => {
     await request(app).post('/api/auth/forgot-password').set(...XHR).send({ email: 'pat@example.com' });
     await flush();
     const token = tokenFromEmail('pat@example.com');
-    const user = await User.findOne({ email: 'pat@example.com' }).select('+resetTokenHash +resetTokenExpires');
-    assert.ok(user.resetTokenHash);
-    assert.notEqual(user.resetTokenHash, token);
-    assert.ok(user.resetTokenExpires > new Date());
+    const user = await User.findOne({ email: 'pat@example.com' }).select('+resetTokens');
+    assert.equal(user.resetTokens.length, 1);
+    assert.ok(user.resetTokens[0].hash);
+    assert.notEqual(user.resetTokens[0].hash, token);
+    assert.ok(user.resetTokens[0].expires > new Date());
   });
 
   test('full flow: reset logs out every device, link works once, new password works', async () => {
@@ -190,7 +191,7 @@ describe('forgot / reset password', () => {
     await request(app).post('/api/auth/forgot-password').set(...XHR).send({ email: 'pat@example.com' });
     await flush();
     const token = tokenFromEmail('pat@example.com');
-    await User.updateOne({ email: 'pat@example.com' }, { $set: { resetTokenExpires: new Date(Date.now() - 1000) } });
+    await User.updateOne({ email: 'pat@example.com' }, { $set: { 'resetTokens.$[].expires': new Date(Date.now() - 1000) } });
 
     const expired = await request(app).post('/api/auth/reset-password').set(...XHR).send({ token, password: 'resetPass99' });
     assert.equal(expired.status, 400);
@@ -204,19 +205,52 @@ describe('forgot / reset password', () => {
     assert.equal((await loginDevice('pat@example.com', 'password123')).res.status, 200, 'password unchanged');
   });
 
-  test('a newer request replaces the older link; changing password kills pending links', async () => {
-    const d = await registerUser();
-    await request(app).post('/api/auth/forgot-password').set(...XHR).send({ email: 'pat@example.com' });
-    await flush();
-    const first = tokenFromEmail('pat@example.com');
-    await request(app).post('/api/auth/forgot-password').set(...XHR).send({ email: 'pat@example.com' });
-    await flush();
-    const second = tokenFromEmail('pat@example.com');
-    assert.notEqual(first, second);
-    assert.equal((await request(app).post('/api/auth/reset-password').set(...XHR).send({ token: first, password: 'resetPass99' })).status, 400);
+  /** Request `n` reset emails and return their tokens, oldest first. */
+  async function requestLinks(n, email = 'pat@example.com') {
+    const tokens = [];
+    for (let i = 0; i < n; i++) {
+      await request(app).post('/api/auth/forgot-password').set(...XHR).send({ email });
+      await flush();
+      tokens.push(tokenFromEmail(email));
+    }
+    return tokens;
+  }
+  const resetWith = (token, password = 'resetPass99') =>
+    request(app).post('/api/auth/reset-password').set(...XHR).send({ token, password });
 
+  test('asking again does NOT break the earlier link; using one cancels all', async () => {
+    await registerUser();
+    const [first, second] = await requestLinks(2);
+    assert.notEqual(first, second);
+
+    // The older email's link still works (the case that confused real users)...
+    assert.equal((await resetWith(first)).status, 200);
+    // ...and once one link is used, the other one is dead too.
+    assert.equal((await resetWith(second, 'another123')).status, 400);
+    assert.equal((await loginDevice('pat@example.com', 'resetPass99')).res.status, 200);
+  });
+
+  test('only the 3 most recent links stay valid', async () => {
+    await registerUser();
+    const tokens = await requestLinks(4);
+    const user = await User.findOne({ email: 'pat@example.com' }).select('+resetTokens');
+    assert.equal(user.resetTokens.length, 3);
+    assert.equal((await resetWith(tokens[0])).status, 400, 'oldest link was dropped');
+    assert.equal((await resetWith(tokens[1])).status, 200);
+  });
+
+  test('changing password cancels every pending link', async () => {
+    const d = await registerUser();
+    const tokens = await requestLinks(2);
     await d.patch('/api/auth/change-password').send({ currentPassword: 'password123', newPassword: 'changed123' });
-    assert.equal((await request(app).post('/api/auth/reset-password').set(...XHR).send({ token: second, password: 'resetPass99' })).status, 400);
+    for (const t of tokens) assert.equal((await resetWith(t)).status, 400);
+  });
+
+  test('two different links submitted at the same moment: only one wins', async () => {
+    await registerUser();
+    const [a, b] = await requestLinks(2);
+    const results = await Promise.all([resetWith(a, 'raceOne111'), resetWith(b, 'raceTwo222')]);
+    assert.deepEqual(results.map((r) => r.status).sort(), [200, 400]);
   });
 });
 

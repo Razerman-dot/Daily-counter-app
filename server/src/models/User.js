@@ -35,9 +35,14 @@ const userSchema = new mongoose.Schema(
     // password reset, "log out of all devices") instantly invalidates every
     // existing session for this user.
     tokenVersion: { type: Number, default: 0 },
-    // Password reset: SHA-256 hash of the emailed token + its expiry.
-    resetTokenHash: { type: String, select: false },
-    resetTokenExpires: { type: Date, select: false },
+    // Password reset: SHA-256 hashes (never the tokens) of the most recent
+    // emailed links, each with its own expiry. Keeping a few means asking for a
+    // second email doesn't break the first one; using any of them clears all.
+    resetTokens: {
+      type: [{ _id: false, hash: { type: String, required: true }, expires: { type: Date, required: true } }],
+      select: false,
+      default: undefined,
+    },
     // IANA timezone that defines where the user's "day" starts and ends.
     timezone: {
       type: String,
@@ -49,7 +54,7 @@ const userSchema = new mongoose.Schema(
 );
 
 // Look up reset tokens quickly; sparse because most users have none.
-userSchema.index({ resetTokenHash: 1 }, { sparse: true });
+userSchema.index({ 'resetTokens.hash': 1 }, { sparse: true });
 userSchema.index({ verifyTokenHash: 1 }, { sparse: true });
 
 /** Hash and set a new password. */
@@ -68,14 +73,22 @@ userSchema.methods.revokeAllSessions = function revokeAllSessions() {
   this.tokenVersion = (this.tokenVersion || 0) + 1;
 };
 
+/** How many recent reset links stay valid at once (oldest are dropped). */
+export const MAX_ACTIVE_RESET_LINKS = 3;
+
 /**
- * Create a single-use reset token. Returns the raw token (to email); only its
- * hash is kept on the document. Caller must save().
+ * Create a reset link token and store its hash, keeping only the most recent
+ * MAX_ACTIVE_RESET_LINKS. One atomic update, so it works whether or not
+ * `resetTokens` was loaded and can't lose a link to a concurrent request.
+ * Returns the raw token to put in the email.
  */
-userSchema.methods.createResetToken = function createResetToken(ttlMinutes) {
+userSchema.statics.addResetToken = async function addResetToken(userId, ttlMinutes) {
   const token = crypto.randomBytes(32).toString('hex');
-  this.resetTokenHash = hashResetToken(token);
-  this.resetTokenExpires = new Date(Date.now() + ttlMinutes * 60 * 1000);
+  const entry = { hash: hashResetToken(token), expires: new Date(Date.now() + ttlMinutes * 60 * 1000) };
+  await this.updateOne(
+    { _id: userId },
+    { $push: { resetTokens: { $each: [entry], $slice: -MAX_ACTIVE_RESET_LINKS } } }
+  );
   return token;
 };
 
@@ -92,9 +105,9 @@ userSchema.methods.clearVerifyToken = function clearVerifyToken() {
   this.verifyTokenExpires = undefined;
 };
 
+/** Cancel every outstanding reset link. Caller must save(). */
 userSchema.methods.clearResetToken = function clearResetToken() {
-  this.resetTokenHash = undefined;
-  this.resetTokenExpires = undefined;
+  this.resetTokens = undefined;
 };
 
 /** Public, safe representation sent to the client. */
