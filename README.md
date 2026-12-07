@@ -210,6 +210,35 @@ After updating the files, click the ↻ reload button on the extension's card in
 
 Tests for the extension's matching rules: `node --test "extension/tests/*.test.mjs"`.
 
+## Windows helper: a floating button that clicks "Mark as Applied" and counts
+
+The `desktop-helper/` folder is a small Windows tray app (no install needed – it uses the PowerShell
+that ships with Windows). It solves what the Chrome extension can't: buttons that live inside
+**another extension's side panel**.
+
+- A **floating, always-on-top button** ("+1 Applied · 12") you can drag anywhere. Pressing it finds the
+  button you named (e.g. "Mark as Applied") in Chrome/Edge/Brave, **clicks it for you** and adds **+1**
+  to your counter. Your pointer goes back to where it was.
+- If you click that button yourself, it also counts (+1, once). Both options can be switched off.
+- If the button isn't on screen, nothing is clicked and nothing is counted.
+
+How it works: it reads button labels through Windows UI Automation (the accessibility API screen
+readers use) and sends an ordinary mouse click. It never connects to, changes or sends anything to the
+app whose button it presses; the only network traffic is to your own Daily Counter.
+
+**Install:**
+
+1. In Daily Counter: **Counters** → link icon next to a counter → **Create counting key** → **Copy**.
+2. Double-click `desktop-helper\Install.cmd`. Paste the key, check the button name, **Save and start**.
+3. Drag the floating button where you want it. Right-click it (or the tray icon) for: count / undo,
+   today's count, hide the button, settings, exit.
+
+The key is saved encrypted for your Windows user (`%APPDATA%\DailyCounterClicks\config.json`).
+`desktop-helper\Uninstall.cmd` stops it, removes it from Windows startup and deletes the saved key.
+
+Troubleshooting: add `"log": true` to that `config.json` and restart the helper; it then records the
+label of each browser click it checks and what it did in `clicks.log` next to it.
+
 ## Security notes
 
 - Passwords hashed with bcrypt (12 rounds, via `bcryptjs` – the same algorithm, no native build step).
@@ -303,4 +332,8 @@ extension/                 Chrome extension (Manifest V3)
   options.html/.js/.css    settings page (key, shortcuts, optional website button)
   lib.js                   shared rules (button matching, site/address cleanup)
   tests/                   node:test suite for lib.js
+desktop-helper/            Windows tray app + floating button
+  DailyCounterClicks.cs    UI Automation, click, mouse hook, floating button, tray
+  DailyCounterClicks.ps1   settings window, encrypted key, start with Windows, runner
+  Install.cmd / Uninstall.cmd
 ```
