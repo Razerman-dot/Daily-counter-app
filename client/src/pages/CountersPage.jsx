@@ -5,6 +5,8 @@ import { useCounters } from '../context/CountersContext.jsx';
 import ConfirmDialog from '../components/ConfirmDialog.jsx';
 import { EmptyState, ErrorState, LoadingState } from '../components/States.jsx';
 import ConnectDialog from '../components/ConnectDialog.jsx';
+import Money from '../components/Money.jsx';
+import { earningsUsd, formatRate } from '../lib/money.js';
 import { EditIcon, LinkIcon, ListIcon, PlusIcon, TrashIcon } from '../components/Icons.jsx';
 
 /** Create, rename and delete counters. */
@@ -90,24 +92,56 @@ export default function CountersPage() {
   );
 }
 
+/** "0.07" / "$0.07" / " 0,07 " -> 0.07; "" -> null (no rate); anything else -> NaN. */
+export function parseRate(raw) {
+  const s = String(raw ?? '').trim().replace(/^\$/, '').replace(',', '.').trim();
+  if (s === '') return null;
+  if (!/^\d+(\.\d{1,4})?$|^\.\d{1,4}$/.test(s)) return NaN;
+  const n = Number(s);
+  return n <= 10000 ? n : NaN;
+}
+
 function CounterRow({ counter, active, onOpen, onDelete, onConnect }) {
-  const { rename } = useCounters();
+  const { saveCounter } = useCounters();
   const [editing, setEditing] = useState(false);
   const [value, setValue] = useState(counter.name);
+  const [rateText, setRateText] = useState(counter.rate != null ? String(counter.rate) : '');
+  const [rateError, setRateError] = useState('');
   const [saving, setSaving] = useState(false);
+
+  const startEditing = () => {
+    setValue(counter.name);
+    setRateText(counter.rate != null ? String(counter.rate) : '');
+    setRateError('');
+    setEditing(true);
+  };
+  const cancel = () => setEditing(false);
 
   const save = async (e) => {
     e.preventDefault();
     const trimmed = value.trim();
-    if (!trimmed || trimmed === counter.name) {
+    const rate = parseRate(rateText);
+    if (Number.isNaN(rate)) {
+      setRateError('Enter an amount like 0.07 (up to 4 decimals), or leave it empty');
+      return;
+    }
+    const fields = {};
+    if (trimmed && trimmed !== counter.name) fields.name = trimmed;
+    if (rate !== (counter.rate ?? null)) fields.rate = rate;
+    if (!Object.keys(fields).length) {
       setEditing(false);
-      setValue(counter.name);
       return;
     }
     setSaving(true);
     try {
-      await rename(counter.id, trimmed);
-      toast.success('Renamed');
+      await saveCounter(counter.id, fields);
+      toast.success(
+        'rate' in fields
+          ? fields.rate === null
+            ? 'Pay rate removed'
+            : `Pay rate set to ${formatRate(fields.rate)} each – from today`
+          : 'Renamed'
+      );
       setEditing(false);
     } catch (err) {
       toast.error(err.message);
@@ -119,25 +153,52 @@ function CounterRow({ counter, active, onOpen, onDelete, onConnect }) {
   if (editing) {
     return (
       <li className="p-3">
-        <form onSubmit={save} className="flex gap-2">
-          <label htmlFor={`rename-${counter.id}`} className="sr-only">
-            Counter label
-          </label>
-          <input
-            id={`rename-${counter.id}`}
-            className="input"
-            value={value}
-            maxLength={50}
-            autoFocus
-            onChange={(e) => setValue(e.target.value)}
-            onKeyDown={(e) => e.key === 'Escape' && (setEditing(false), setValue(counter.name))}
-          />
-          <button type="submit" className="btn-primary" disabled={saving}>
-            {saving ? 'Saving…' : 'Save'}
-          </button>
-          <button type="button" className="btn-ghost" onClick={() => (setEditing(false), setValue(counter.name))}>
-            Cancel
-          </button>
+        <form onSubmit={save} className="space-y-3" onKeyDown={(e) => e.key === 'Escape' && cancel()}>
+          <div>
+            <label htmlFor={`rename-${counter.id}`} className="label">
+              Counter label
+            </label>
+            <input
+              id={`rename-${counter.id}`}
+              className="input"
+              value={value}
+              maxLength={50}
+              autoFocus
+              onChange={(e) => setValue(e.target.value)}
+            />
+          </div>
+          <div>
+            <label htmlFor={`rate-${counter.id}`} className="label">
+              Pay per count (US$) <span className="font-normal text-slate-500">– optional</span>
+            </label>
+            <div className="relative">
+              <span className="pointer-events-none absolute inset-y-0 left-3.5 flex items-center text-slate-500">$</span>
+              <input
+                id={`rate-${counter.id}`}
+                className="input pl-7"
+                inputMode="decimal"
+                placeholder="e.g. 0.07"
+                value={rateText}
+                onChange={(e) => {
+                  setRateText(e.target.value);
+                  setRateError('');
+                }}
+                aria-invalid={!!rateError}
+                aria-describedby={`rate-help-${counter.id}`}
+              />
+            </div>
+            <p id={`rate-help-${counter.id}`} className={`mt-1 text-xs ${rateError ? 'text-rose-600 dark:text-rose-400' : 'text-slate-500 dark:text-slate-400'}`}>
+              {rateError || 'What you earn for each one, e.g. 0.07 per application. A change counts from today; past days keep their rate.'}
+            </p>
+          </div>
+          <div className="flex gap-2">
+            <button type="submit" className="btn-primary" disabled={saving}>
+              {saving ? 'Saving…' : 'Save'}
+            </button>
+            <button type="button" className="btn-ghost" onClick={cancel}>
+              Cancel
+            </button>
+          </div>
         </form>
       </li>
     );
@@ -156,7 +217,14 @@ function CounterRow({ counter, active, onOpen, onDelete, onConnect }) {
         <span className="min-w-0">
           <span className="block truncate font-medium">{counter.name}</span>
           <span className="block text-xs text-slate-500">
-            today{active ? ' · selected' : ''}
+            today
+            {counter.rate != null && (
+              <>
+                {' · '}
+                <Money usd={earningsUsd(counter.today ?? 0, counter.rate)} /> at {formatRate(counter.rate)} each
+              </>
+            )}
+            {active ? ' · selected' : ''}
             {counter.key ? ' · connected' : ''}
           </span>
         </span>
@@ -170,7 +238,7 @@ function CounterRow({ counter, active, onOpen, onDelete, onConnect }) {
       >
         <LinkIcon className="h-4 w-4" />
       </button>
-      <button type="button" className="btn-ghost h-10 w-10 !p-0" onClick={() => setEditing(true)} aria-label={`Rename ${counter.name}`}>
+      <button type="button" className="btn-ghost h-10 w-10 !p-0" onClick={startEditing} aria-label={`Edit ${counter.name} (label and pay rate)`} title="Edit label and pay rate">
         <EditIcon className="h-4 w-4" />
       </button>
       <button

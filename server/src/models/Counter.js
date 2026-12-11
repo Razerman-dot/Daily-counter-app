@@ -15,6 +15,8 @@ const counterSchema = new mongoose.Schema(
   {
     userId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true, index: true },
     name: { type: String, required: true, trim: true, maxlength: 50 },
+    // Optional pay per count, in US dollars (e.g. 0.07 per application).
+    rate: { type: Number, min: 0, max: 10000 },
 
     // "Counting key": lets another app (e.g. the Chrome extension) add to THIS
     // counter only, without logging in. Hash only; the key is shown once.
@@ -47,6 +49,7 @@ counterSchema.methods.toPublic = function toPublic() {
   return {
     id: this._id.toString(),
     name: this.name,
+    rate: this.rate ?? null,
     // Never the key itself – just whether one exists and when it was last used.
     key: this.keyCreatedAt ? { createdAt: this.keyCreatedAt, lastUsedAt: this.keyLastUsedAt ?? null } : null,
     createdAt: this.createdAt,

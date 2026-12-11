@@ -8,6 +8,77 @@ import { useAuth } from '../context/AuthContext.jsx';
 import { useTheme } from '../context/ThemeContext.jsx';
 import { useCounters } from '../context/CountersContext.jsx';
 import { allTimeZones, deviceTimeZone, dayjs } from '../lib/date.js';
+import { useRates } from '../hooks/useRates.js';
+import { currencyName, formatMoney } from '../lib/money.js';
+
+/** Show earnings in your own currency too (converted with current rates). */
+function CurrencyCard() {
+  const { user, updateProfile } = useAuth();
+  const { data, error } = useRates(true);
+  const [saving, setSaving] = useState(false);
+  const current = user.currency || 'USD';
+
+  const options = useMemo(() => {
+    const codes = Object.keys(data?.rates || {}).filter((c) => c !== 'USD');
+    if (current !== 'USD' && !codes.includes(current)) codes.push(current);
+    return codes
+      .map((code) => ({ code, name: currencyName(code) }))
+      .sort((a, b) => a.name.localeCompare(b.name));
+  }, [data, current]);
+
+  const change = async (code) => {
+    setSaving(true);
+    try {
+      await updateProfile({ currency: code });
+      toast.success(code === 'USD' ? 'Showing US dollars only' : `Earnings will also show in ${currencyName(code)}`);
+    } catch (err) {
+      toast.error(err.message);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const rate = current !== 'USD' ? data?.rates?.[current] : null;
+
+  return (
+    <div className="card space-y-3 p-5">
+      <div>
+        <h2 className="font-semibold">Currency</h2>
+        <p className="text-sm text-slate-500 dark:text-slate-400">
+          Pay rates are in US dollars. Pick your currency to also see every amount converted, e.g. $3.36 ≈ {formatMoney(3.36 * (data?.rates?.NGN || 1377), 'NGN')}.
+        </p>
+      </div>
+      <label className="label" htmlFor="currency">
+        Also show amounts in
+      </label>
+      <select id="currency" className="input" value={current} disabled={saving} onChange={(e) => change(e.target.value)}>
+        <option value="USD">US dollars only</option>
+        {options.map((o) => (
+          <option key={o.code} value={o.code}>
+            {o.code} – {o.name}
+          </option>
+        ))}
+      </select>
+      {error && !data && (
+        <p className="text-xs text-amber-700 dark:text-amber-300">Exchange rates can’t be loaded right now, so amounts show in US dollars.</p>
+      )}
+      {data && (
+        <p className="text-xs text-slate-500 dark:text-slate-400">
+          {rate ? (
+            <>
+              Today: <strong className="text-slate-700 dark:text-slate-200">$1 = {formatMoney(rate, current)}</strong> ·{' '}
+            </>
+          ) : null}
+          Rates updated {data.updatedAt ? dayjs(data.updatedAt).format('D MMM, HH:mm') : 'recently'} (about once a day)
+          {data.stale ? ' – showing the last rates we could get' : ''} ·{' '}
+          <a href={data.provider?.url || 'https://www.exchangerate-api.com'} target="_blank" rel="noopener noreferrer" className="underline hover:text-brand-600">
+            Rates By Exchange Rate API
+          </a>
+        </p>
+      )}
+    </div>
+  );
+}
 
 /** Profile (name), timezone (defines when your day starts) and theme. */
 export default function SettingsPage() {
@@ -127,6 +198,8 @@ export default function SettingsPage() {
           <span className={`absolute top-1 h-5 w-5 rounded-full bg-white shadow transition-all ${theme === 'dark' ? 'left-6' : 'left-1'}`} />
         </button>
       </div>
+
+      <CurrencyCard />
 
       <ChangeEmailCard />
 

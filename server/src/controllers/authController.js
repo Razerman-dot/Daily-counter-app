@@ -6,6 +6,7 @@ import { DailyCount } from '../models/DailyCount.js';
 import { clearAuthCookie, setAuthCookie } from '../middleware/auth.js';
 import { HttpError } from '../utils/http.js';
 import { DEFAULT_TIMEZONE } from '../utils/date.js';
+import { getRates } from '../services/rates.js';
 import {
   accountDeletedEmail,
   emailChangedEmail,
@@ -115,9 +116,23 @@ export function me(req, res) {
 
 /** PATCH /api/auth/me – update display name and/or timezone. */
 export async function updateMe(req, res) {
-  const { name, timezone } = req.valid.body;
+  const { name, timezone, currency } = req.valid.body;
   if (name !== undefined) req.user.name = name;
   if (timezone !== undefined) req.user.timezone = timezone;
+  if (currency !== undefined) {
+    // Only currencies we can actually convert to (when the rates are reachable).
+    try {
+      const { rates } = await getRates();
+      if (!rates[currency]) {
+        throw new HttpError(400, `“${currency}” isn’t a currency we have rates for`, [
+          { field: 'currency', message: 'Unknown currency' },
+        ]);
+      }
+    } catch (err) {
+      if (err.status === 400) throw err; // unknown code; a 503 (rates down) still lets you save it
+    }
+    req.user.currency = currency;
+  }
   await req.user.save();
   res.json({ user: req.user.toPublic() });
 }

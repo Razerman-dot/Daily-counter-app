@@ -22,6 +22,12 @@ export function formatDay(dayKey, fmt = 'ddd, D MMM') {
   return dayjs.utc(dayKey, DAY_FORMAT).format(fmt);
 }
 
+/** Monday of the week containing `dayKey` (weeks run Monday–Sunday, like the server). */
+export function startOfWeek(dayKey) {
+  const d = dayjs.utc(dayKey, DAY_FORMAT);
+  return d.subtract((d.day() + 6) % 7, 'day').format(DAY_FORMAT);
+}
+
 export function addDays(dayKey, n) {
   return dayjs.utc(dayKey, DAY_FORMAT).add(n, 'day').format(DAY_FORMAT);
 }

@@ -10,6 +10,7 @@ import { Counter, COUNTING_KEY_PATTERN, hashCountingKey } from '../models/Counte
 import { User } from '../models/User.js';
 import { getDayCount, incrementDay } from '../services/countService.js';
 import { todayInTz } from '../utils/date.js';
+import { toCents, toDollars } from '../utils/money.js';
 import { HttpError, asyncHandler } from '../utils/http.js';
 
 const BAD_KEY = 'This counting key is not valid. Create a new one in Daily Counter → Counters → Connect.';
@@ -41,19 +42,27 @@ export const requireCountingKey = asyncHandler(async (req, _res, next) => {
 export async function status(req, res) {
   const date = todayInTz(req.user.timezone);
   const count = await getDayCount({ userId: req.user._id, counterId: req.counter._id, date });
-  res.json({ counter: req.counter.name, date, count, timezone: req.user.timezone });
+  res.json({ counter: req.counter.name, date, count, timezone: req.user.timezone, ...pay(req.counter, count) });
 }
 
 /** POST /api/hook/count  { amount?: 1 | -1 } – add (or undo) one for today. */
 export async function count(req, res) {
   const date = todayInTz(req.user.timezone);
+  const rate = typeof req.counter.rate === 'number' ? req.counter.rate : undefined;
   const result = await incrementDay({
     userId: req.user._id,
     counterId: req.counter._id,
     date,
     amount: req.valid.body.amount,
+    rate,
   });
-  res.json({ counter: req.counter.name, ...result });
+  res.json({ counter: req.counter.name, ...result, ...pay(req.counter, result.count) });
+}
+
+/** Rate and today's earnings (dollars) for responses. */
+function pay(counter, count) {
+  const rate = typeof counter.rate === 'number' ? counter.rate : null;
+  return { rate, earnings: toDollars(toCents(count, rate)) };
 }
 
 // ---------------------------------------------------------------------------

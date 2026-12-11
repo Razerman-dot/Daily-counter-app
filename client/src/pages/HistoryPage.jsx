@@ -10,6 +10,9 @@ import StatCard from '../components/StatCard.jsx';
 import { EmptyState, ErrorState, LoadingState } from '../components/States.jsx';
 import { CalendarIcon, ChartIcon, DownloadIcon, ListIcon } from '../components/Icons.jsx';
 import { formatDay } from '../lib/date.js';
+import WeekView from '../components/WeekView.jsx';
+import Money from '../components/Money.jsx';
+import { formatMoney, formatRate } from '../lib/money.js';
 
 export default function HistoryPage() {
   const { counters, status, error, selected, refresh } = useCounters();
@@ -72,6 +75,12 @@ function HistoryContent({ counter }) {
       {stats.status === 'loading' && <LoadingState label="Crunching numbers…" className="py-8" />}
       {stats.status === 'error' && <ErrorState error={stats.error} onRetry={stats.reload} />}
       {stats.status === 'ready' && <StatsGrid s={stats.data} />}
+      {stats.status === 'ready' && stats.data.earnings && (stats.data.earnings.rate != null || stats.data.earnings.allTime > 0) && (
+        <EarningsGrid e={stats.data.earnings} />
+      )}
+
+      {/* ---- Week by week ---- */}
+      {today && <WeekView counter={counter} today={today} />}
 
       {/* ---- Chart ---- */}
       <section className="card p-4 sm:p-5">
@@ -137,15 +146,40 @@ function StatsGrid({ s }) {
   );
 }
 
+function EarningsGrid({ e }) {
+  const money = (usd) => <Money usd={usd} stacked className="text-emerald-700 dark:text-emerald-300" />;
+  return (
+    <section aria-labelledby="earnings-title" className="space-y-2">
+      <h2 id="earnings-title" className="flex items-baseline justify-between text-sm font-semibold text-slate-600 dark:text-slate-300">
+        Earnings
+        {e.rate != null && <span className="text-xs font-normal text-slate-500">{formatRate(e.rate)} each</span>}
+      </h2>
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+        <StatCard label="Today" value={money(e.today)} accent />
+        <StatCard label="This week" value={money(e.week)} hint="Since Monday" />
+        <StatCard label="This month" value={money(e.month)} />
+        <StatCard label="All time" value={money(e.allTime)} />
+        <StatCard label="Daily avg" value={money(e.dailyAverage)} />
+        <StatCard
+          label="Best day"
+          value={e.bestDay ? money(e.bestDay.amount) : '—'}
+          hint={e.bestDay ? formatDay(e.bestDay.date, 'D MMM YYYY') : 'No data yet'}
+        />
+      </div>
+    </section>
+  );
+}
+
 function DayList({ days, today }) {
   const recent = [...days].reverse();
   const max = Math.max(1, ...days.map((d) => d.count));
+  const hasRate = days.some((d) => d.rate != null);
   if (!days.some((d) => d.count > 0)) {
     return <EmptyState title="No days recorded" description="Nothing counted in the last 30 days." />;
   }
   return (
     <ul className="divide-y divide-slate-100 dark:divide-slate-800">
-      {recent.map(({ date, count }) => (
+      {recent.map(({ date, count, earnings }) => (
         <li key={date} className="flex items-center gap-3 py-2.5">
           <div className="w-28 shrink-0 text-sm">
             <span className={date === today ? 'font-semibold text-brand-600 dark:text-brand-400' : ''}>
@@ -156,6 +190,9 @@ function DayList({ days, today }) {
             <div className="h-full rounded-full bg-brand-500" style={{ width: `${(count / max) * 100}%` }} />
           </div>
           <div className="w-12 text-right text-sm font-semibold tabular-nums">{count.toLocaleString()}</div>
+          {hasRate && (
+            <div className="w-16 text-right text-xs tabular-nums text-emerald-700 dark:text-emerald-400">{formatMoney(earnings ?? 0)}</div>
+          )}
         </li>
       ))}
     </ul>

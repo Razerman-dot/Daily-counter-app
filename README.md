@@ -35,6 +35,21 @@ Express + MongoDB on the back.
 - **Multiple counters** – create, rename, delete; each has its own history.
 - Dark / light mode, loading / empty / error states everywhere, toasts for feedback.
 
+## Pay rate, earnings and your currency
+
+- Give any counter a **pay rate** (Counters → pencil → *Pay per count*, e.g. **$0.07** per application).
+  The counter screen then shows today's earnings, and History shows earnings for today, this week,
+  this month, all time, the daily average and the best day.
+- Each day **keeps the rate it was counted at**, so changing the rate later doesn't rewrite past
+  earnings (days counted before any rate was set use the current rate). Money is calculated in whole
+  cents – 48 × $0.07 is exactly $3.36.
+- **Your currency** (Settings → Currency): every amount is also shown converted, e.g.
+  `$3.36 ≈ ₦4,626.65`. Rates come from ExchangeRate-API's free feed (updated about once a day, cached
+  by the server for an hour); the app shows when they were last updated. US dollars stay the source
+  of truth.
+- **Week by week** (History): this week, last week and any earlier week (Monday–Sunday), with each
+  day's count and earnings and the week's totals. CSV export includes `rate_usd` and `earnings_usd`.
+
 ## How the daily storage works
 
 ```js
@@ -168,6 +183,8 @@ All endpoints are under `/api`. Writes (POST/PATCH/DELETE) must send
 | GET | `/counters/:id/history?from=YYYY-MM-DD&to=YYYY-MM-DD` | every day in range (gaps = 0); default last 30 days, max 366 |
 | GET | `/counters/:id/stats` | today, week, month, allTime, dailyAverage, bestDay, currentStreak, longestStreak |
 | GET | `/counters/:id/export.csv` | optional `from` / `to` |
+| PATCH | `/counters/:id` | `{ name?, rate? }` – also sets the pay rate in US$ per count (e.g. `0.07`); `null` removes it |
+| GET | `/rates` | US$ exchange rates for 160+ currencies (cached hourly; source updates daily) |
 | POST | `/counters/:id/key` | create/replace the counter's counting key – the key is returned **once** |
 | DELETE | `/counters/:id/key` | turn the counting key off |
 | GET | `/health` | DB connectivity, for the host's health check |

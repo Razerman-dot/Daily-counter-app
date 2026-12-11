@@ -49,6 +49,9 @@ const userSchema = new mongoose.Schema(
       default: DEFAULT_TIMEZONE,
       validate: { validator: isValidTimeZone, message: 'Invalid timezone' },
     },
+    // Currency to ALSO show earnings in (they're always kept in US dollars).
+    // ISO 4217 code, e.g. "NGN". "USD" = dollars only.
+    currency: { type: String, default: 'USD', uppercase: true, match: /^[A-Z]{3}$/ },
   },
   { timestamps: true }
 );
@@ -117,6 +120,7 @@ userSchema.methods.toPublic = function toPublic() {
     name: this.name,
     email: this.email,
     timezone: this.timezone,
+    currency: this.currency || 'USD',
     emailVerified: !!this.emailVerified,
     pendingEmail: this.pendingEmail || null,
     passwordChangedAt: this.passwordChangedAt ?? null,

@@ -58,17 +58,38 @@ export const changePasswordBody = z
     path: ['newPassword'],
   });
 
+const currency = z
+  .string()
+  .trim()
+  .toUpperCase()
+  .regex(/^[A-Z]{3}$/, 'Currency must be a 3-letter code like NGN');
+
 export const updateMeBody = z
-  .object({ name: name.optional(), timezone: timezone.optional() })
-  .refine((v) => v.name !== undefined || v.timezone !== undefined, 'Nothing to update');
+  .object({ name: name.optional(), timezone: timezone.optional(), currency: currency.optional() })
+  .refine((v) => v.name !== undefined || v.timezone !== undefined || v.currency !== undefined, 'Nothing to update');
 
 export const counterIdParams = z.object({
   id: z.string().refine((v) => mongoose.isValidObjectId(v), 'Invalid counter id'),
 });
 
+const counterName = z.string().trim().min(1, 'Label is required').max(50, 'Label is too long (max 50)');
+
+/** Pay per count in US dollars, e.g. 0.07. At most 4 decimal places. */
+const payRate = z
+  .number({ invalid_type_error: 'Rate must be a number' })
+  .min(0, 'Rate can’t be negative')
+  .max(10000, 'Rate is too large')
+  .refine((v) => Math.abs(v * 10000 - Math.round(v * 10000)) < 1e-6, 'Use at most 4 decimal places');
+
 export const counterBody = z.object({
-  name: z.string().trim().min(1, 'Label is required').max(50, 'Label is too long (max 50)'),
+  name: counterName,
+  rate: payRate.nullable().optional(),
 });
+
+/** PATCH /counters/:id – rename and/or set the rate (null removes it). */
+export const counterUpdateBody = z
+  .object({ name: counterName.optional(), rate: payRate.nullable().optional() })
+  .refine((v) => v.name !== undefined || v.rate !== undefined, 'Nothing to update');
 
 export const incrementBody = z.object({
   amount: z.union([z.literal(1), z.literal(-1)], {

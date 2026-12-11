@@ -25,6 +25,8 @@ export const countersApi = {
   list: () => data(api.get('/counters')),
   create: (name) => data(api.post('/counters', { name })).then((d) => d.counter),
   rename: (id, name) => data(api.patch(`/counters/${id}`, { name })).then((d) => d.counter),
+  /** { name?, rate? } – rate in dollars per count, null to remove it. */
+  update: (id, fields) => data(api.patch(`/counters/${id}`, fields)).then((d) => d.counter),
   remove: (id) => data(api.delete(`/counters/${id}`)),
 
   today: (id) => data(api.get(`/counters/${id}/today`)),

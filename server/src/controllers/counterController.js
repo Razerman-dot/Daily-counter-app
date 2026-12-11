@@ -1,6 +1,7 @@
 import { Counter } from '../models/Counter.js';
 import { DailyCount } from '../models/DailyCount.js';
-import { getDayCount, incrementDay, listDays, resetDay, setDayCount } from '../services/countService.js';
+import { getDayCount, incrementDay, listDays, resetDay, setDayCount, setDayRate } from '../services/countService.js';
+import { computeEarnings, dayEarnings, effectiveRate, toCents, toDollars } from '../utils/money.js';
 import { MAX_TYPED_COUNT } from '../validators/schemas.js';
 import { computeStats } from '../utils/stats.js';
 import { addDays, dayRange, diffDays, todayInTz } from '../utils/date.js';
@@ -29,6 +30,12 @@ const todayKey = (req) => ({
   date: todayInTz(req.user.timezone),
 });
 
+/** The counter's pay rate ($ per count), or undefined if none is set. */
+const rateOf = (counter) => (typeof counter.rate === 'number' ? counter.rate : undefined);
+
+/** Today's earnings for a count on this counter, in dollars. */
+const earningsFor = (counter, count) => toDollars(toCents(count, rateOf(counter)));
+
 // ---------------------------------------------------------------------------
 // Counter CRUD
 // ---------------------------------------------------------------------------
@@ -39,14 +46,18 @@ export async function listCounters(req, res) {
   const counters = await Counter.find({ userId: req.user._id }).sort({ createdAt: 1 });
   const todays = await DailyCount.find(
     { userId: req.user._id, date: today, counterId: { $in: counters.map((c) => c._id) } },
-    { counterId: 1, count: 1 }
+    { counterId: 1, count: 1, rate: 1 }
   ).lean();
-  const byCounter = new Map(todays.map((d) => [d.counterId.toString(), d.count]));
+  const byCounter = new Map(todays.map((d) => [d.counterId.toString(), d]));
 
   res.json({
     date: today,
     timezone: req.user.timezone,
-    counters: counters.map((c) => ({ ...c.toPublic(), today: byCounter.get(c._id.toString()) ?? 0 })),
+    counters: counters.map((c) => {
+      const day = byCounter.get(c._id.toString());
+      const count = day?.count ?? 0;
+      return { ...c.toPublic(), today: count, todayEarnings: day ? dayEarnings(day, rateOf(c)) : 0 };
+    }),
   });
 }
 
@@ -56,16 +67,27 @@ export async function createCounter(req, res) {
   if (total >= MAX_COUNTERS_PER_USER) {
     throw new HttpError(400, `You can have at most ${MAX_COUNTERS_PER_USER} counters`);
   }
-  const counter = await Counter.create({ userId: req.user._id, name: req.valid.body.name });
-  res.status(201).json({ counter: { ...counter.toPublic(), today: 0 } });
+  const { name, rate } = req.valid.body;
+  const counter = await Counter.create({ userId: req.user._id, name, ...(typeof rate === 'number' ? { rate } : {}) });
+  res.status(201).json({ counter: { ...counter.toPublic(), today: 0, todayEarnings: 0 } });
 }
 
-/** PATCH /api/counters/:id – rename. */
-export async function renameCounter(req, res) {
-  req.counter.name = req.valid.body.name;
+/**
+ * PATCH /api/counters/:id  { name?, rate? } – rename and/or change the pay
+ * rate (null removes it). A new rate applies from today; past days keep the
+ * rate they were counted at.
+ */
+export async function updateCounter(req, res) {
+  const { name, rate } = req.valid.body;
+  if (name !== undefined) req.counter.name = name;
+  if (rate !== undefined) req.counter.rate = rate === null ? undefined : rate;
   await req.counter.save();
+  if (rate !== undefined) await setDayRate({ ...todayKey(req), rate });
   res.json({ counter: req.counter.toPublic() });
 }
+
+/** Kept for older clients: same as updateCounter. */
+export const renameCounter = updateCounter;
 
 /** DELETE /api/counters/:id – removes the counter and its whole history. */
 export async function deleteCounter(req, res) {
@@ -82,14 +104,21 @@ export async function deleteCounter(req, res) {
 export async function getToday(req, res) {
   const key = todayKey(req);
   const count = await getDayCount(key);
-  res.json({ counterId: req.counter.id, date: key.date, timezone: req.user.timezone, count });
+  res.json({
+    counterId: req.counter.id,
+    date: key.date,
+    timezone: req.user.timezone,
+    count,
+    rate: req.counter.rate ?? null,
+    earnings: earningsFor(req.counter, count),
+  });
 }
 
 /** POST /api/counters/:id/increment  { amount: 1 | -1 } */
 export async function increment(req, res) {
   const key = todayKey(req);
-  const result = await incrementDay({ ...key, amount: req.valid.body.amount });
-  res.json({ counterId: req.counter.id, timezone: req.user.timezone, ...result });
+  const result = await incrementDay({ ...key, amount: req.valid.body.amount, rate: rateOf(req.counter) });
+  res.json({ counterId: req.counter.id, timezone: req.user.timezone, ...result, earnings: earningsFor(req.counter, result.count) });
 }
 
 /** POST /api/counters/:id/add  { amount } – add a typed number in one go. */
@@ -99,19 +128,19 @@ export async function add(req, res) {
   if (current + req.valid.body.amount > MAX_TYPED_COUNT) {
     throw new HttpError(400, `Today’s total can be at most ${MAX_TYPED_COUNT.toLocaleString('en-US')}`);
   }
-  const result = await incrementDay({ ...key, amount: req.valid.body.amount });
-  res.json({ counterId: req.counter.id, timezone: req.user.timezone, ...result });
+  const result = await incrementDay({ ...key, amount: req.valid.body.amount, rate: rateOf(req.counter) });
+  res.json({ counterId: req.counter.id, timezone: req.user.timezone, ...result, earnings: earningsFor(req.counter, result.count) });
 }
 
 /** POST /api/counters/:id/set-today  { count } – replace today's total. */
 export async function setToday(req, res) {
-  const result = await setDayCount({ ...todayKey(req), count: req.valid.body.count });
-  res.json({ counterId: req.counter.id, timezone: req.user.timezone, applied: true, ...result });
+  const result = await setDayCount({ ...todayKey(req), count: req.valid.body.count, rate: rateOf(req.counter) });
+  res.json({ counterId: req.counter.id, timezone: req.user.timezone, applied: true, ...result, earnings: earningsFor(req.counter, result.count) });
 }
 
 /** POST /api/counters/:id/reset-today */
 export async function resetToday(req, res) {
-  const result = await resetDay(todayKey(req));
+  const result = await resetDay({ ...todayKey(req), rate: rateOf(req.counter) });
   res.json({ counterId: req.counter.id, timezone: req.user.timezone, ...result });
 }
 
@@ -134,8 +163,13 @@ export async function history(req, res) {
   }
 
   const records = await listDays({ userId: req.user._id, counterId: req.counter._id, from, to });
-  const byDate = new Map(records.map((r) => [r.date, r.count]));
-  const days = dayRange(from, to).map((date) => ({ date, count: byDate.get(date) ?? 0 }));
+  const byDate = new Map(records.map((r) => [r.date, r]));
+  const counterRate = rateOf(req.counter);
+  const days = dayRange(from, to).map((date) => {
+    const r = byDate.get(date);
+    const count = r?.count ?? 0;
+    return { date, count, rate: effectiveRate(r?.rate, counterRate), earnings: r ? dayEarnings(r, counterRate) : 0 };
+  });
 
   res.json({
     counterId: req.counter.id,
@@ -144,6 +178,8 @@ export async function history(req, res) {
     from,
     to,
     total: days.reduce((sum, d) => sum + d.count, 0),
+    rate: counterRate ?? null,
+    totalEarnings: toDollars(days.reduce((sum, d) => sum + Math.round(d.earnings * 100), 0)),
     days,
   });
 }
@@ -157,6 +193,7 @@ export async function stats(req, res) {
     timezone: req.user.timezone,
     date: today,
     ...computeStats(records, today),
+    earnings: computeEarnings(records, today, rateOf(req.counter)),
   });
 }
 
@@ -165,8 +202,11 @@ export async function exportCsv(req, res) {
   const { from, to } = req.valid.query;
   const records = await listDays({ userId: req.user._id, counterId: req.counter._id, from, to });
   const csv = toCsv(
-    ['date', 'count', 'counter'],
-    records.map((r) => [r.date, r.count, req.counter.name])
+    ['date', 'count', 'counter', 'rate_usd', 'earnings_usd'],
+    records.map((r) => {
+      const rate = effectiveRate(r.rate, rateOf(req.counter));
+      return [r.date, r.count, req.counter.name, rate ?? '', rate == null ? '' : dayEarnings(r, rateOf(req.counter)).toFixed(2)];
+    })
   );
   const filename = `${slugify(req.counter.name)}-history-${todayInTz(req.user.timezone)}.csv`;
 

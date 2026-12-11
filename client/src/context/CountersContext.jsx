@@ -65,6 +65,13 @@ export function CountersProvider({ children }) {
     setCounters((list) => list.map((c) => (c.id === id ? { ...c, name: updated.name } : c)));
   }, []);
 
+  /** Save name and/or pay rate ({ name?, rate? }; rate null removes it). */
+  const saveCounter = useCallback(async (id, fields) => {
+    const updated = await countersApi.update(id, fields);
+    setCounters((list) => list.map((c) => (c.id === id ? { ...c, name: updated.name, rate: updated.rate } : c)));
+    return updated;
+  }, []);
+
   const remove = useCallback(async (id) => {
     await countersApi.remove(id);
     setCounters((list) => list.filter((c) => c.id !== id));
@@ -81,8 +88,8 @@ export function CountersProvider({ children }) {
   }, []);
 
   const value = useMemo(
-    () => ({ counters, status, error, selected, setSelectedId, refresh, create, rename, remove, setTodayCount, updateCounter }),
-    [counters, status, error, selected, setSelectedId, refresh, create, rename, remove, setTodayCount, updateCounter]
+    () => ({ counters, status, error, selected, setSelectedId, refresh, create, rename, saveCounter, remove, setTodayCount, updateCounter }),
+    [counters, status, error, selected, setSelectedId, refresh, create, rename, saveCounter, remove, setTodayCount, updateCounter]
   );
   return <CountersContext.Provider value={value}>{children}</CountersContext.Provider>;
 }

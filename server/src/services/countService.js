@@ -21,17 +21,18 @@ const DUPLICATE_KEY = 11000;
  * @returns {{ date: string, count: number, applied: boolean }}
  *   `applied` is false when a decrement was refused because it would go < 0.
  */
-export async function incrementDay({ userId, counterId, date, amount }) {
+export async function incrementDay({ userId, counterId, date, amount, rate }) {
   if (!Number.isInteger(amount) || amount === 0) {
     throw new TypeError('amount must be a non-zero integer');
   }
   const key = { userId, counterId, date };
+  const stampRate = rateStamp(rate);
 
   if (amount > 0) {
     const doc = await withDuplicateRetry(() =>
       DailyCount.findOneAndUpdate(
         key,
-        { $inc: { count: amount } },
+        { $inc: { count: amount }, ...stampRate },
         { upsert: true, new: true, setDefaultsOnInsert: true, lean: true }
       )
     );
@@ -41,7 +42,7 @@ export async function incrementDay({ userId, counterId, date, amount }) {
   // Decrement: only succeeds if it won't go below zero.
   const doc = await DailyCount.findOneAndUpdate(
     { ...key, count: { $gte: -amount } },
-    { $inc: { count: amount } },
+    { $inc: { count: amount }, ...stampRate },
     { new: true, lean: true }
   );
   if (doc) return { date, count: doc.count, applied: true };
@@ -55,14 +56,14 @@ export async function incrementDay({ userId, counterId, date, amount }) {
  * Replace a day's count with an exact number the user typed in.
  * One atomic upsert, so it can't create a duplicate record for the day.
  */
-export async function setDayCount({ userId, counterId, date, count }) {
+export async function setDayCount({ userId, counterId, date, count, rate }) {
   if (!Number.isInteger(count) || count < 0) {
     throw new TypeError('count must be a whole number ≥ 0');
   }
   const doc = await withDuplicateRetry(() =>
     DailyCount.findOneAndUpdate(
       { userId, counterId, date },
-      { $set: { count } },
+      { $set: { count, ...(rateStamp(rate).$set || {}) } },
       { upsert: true, new: true, setDefaultsOnInsert: true, lean: true }
     )
   );
@@ -70,9 +71,23 @@ export async function setDayCount({ userId, counterId, date, count }) {
 }
 
 /** Set a day's count back to 0 (keeps the record so the day stays visible). */
-export async function resetDay({ userId, counterId, date }) {
-  await DailyCount.updateOne({ userId, counterId, date }, { $set: { count: 0 } });
+export async function resetDay({ userId, counterId, date, rate }) {
+  await DailyCount.updateOne({ userId, counterId, date }, { $set: { count: 0, ...(rateStamp(rate).$set || {}) } });
   return { date, count: 0 };
+}
+
+/**
+ * Apply a new rate to a day's record (used when you change the rate: it
+ * counts from today). `rate` null/undefined removes the day's own rate.
+ */
+export async function setDayRate({ userId, counterId, date, rate }) {
+  const update = rate == null ? { $unset: { rate: 1 } } : { $set: { rate } };
+  await DailyCount.updateOne({ userId, counterId, date }, update);
+}
+
+/** `$set` fragment that stamps the counter's rate on the day, if it has one. */
+function rateStamp(rate) {
+  return typeof rate === 'number' && Number.isFinite(rate) ? { $set: { rate } } : {};
 }
 
 /** Current count for a day (0 when no record exists yet). */
@@ -89,7 +104,7 @@ export async function listDays({ userId, counterId, from, to }) {
     if (from) filter.date.$gte = from;
     if (to) filter.date.$lte = to;
   }
-  return DailyCount.find(filter, { _id: 0, date: 1, count: 1 }).sort({ date: 1 }).lean();
+  return DailyCount.find(filter, { _id: 0, date: 1, count: 1, rate: 1 }).sort({ date: 1 }).lean();
 }
 
 async function withDuplicateRetry(fn, attempts = 2) {

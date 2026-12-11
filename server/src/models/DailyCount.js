@@ -13,6 +13,10 @@ const dailyCountSchema = new mongoose.Schema(
     counterId: { type: mongoose.Schema.Types.ObjectId, ref: 'Counter', required: true },
     date: { type: String, required: true, match: /^\d{4}-\d{2}-\d{2}$/ },
     count: { type: Number, required: true, default: 0, min: 0 },
+    // Pay per count ($) that applied on this day, copied from the counter when
+    // the day is counted. Changing the rate later doesn't rewrite past days.
+    // Missing on days counted before a rate was set (the counter's rate is used).
+    rate: { type: Number, min: 0 },
   },
   { timestamps: true }
 );

@@ -12,6 +12,8 @@ import { env } from './config/env.js';
 import authRoutes from './routes/auth.routes.js';
 import counterRoutes from './routes/counter.routes.js';
 import hookRoutes from './routes/hook.routes.js';
+import { requireAuth } from './middleware/auth.js';
+import { getRates } from './services/rates.js';
 import { apiLimiter, requireAjaxHeader } from './middleware/security.js';
 import { errorHandler, notFound } from './middleware/errors.js';
 
@@ -64,6 +66,12 @@ export function createApp() {
   app.use('/api', apiLimiter, requireAjaxHeader);
   app.use('/api/auth', authRoutes);
   app.use('/api/counters', counterRoutes);
+  // Exchange rates for showing earnings in your own currency (cached hourly).
+  app.get('/api/rates', requireAuth, (req, res, next) =>
+    getRates()
+      .then((r) => res.set('Cache-Control', 'private, max-age=600').json(r))
+      .catch(next)
+  );
 
   app.use('/api', notFound);
   app.use(errorHandler);

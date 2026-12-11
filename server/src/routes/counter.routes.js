@@ -7,6 +7,7 @@ import { asyncHandler } from '../utils/http.js';
 import {
   addBody,
   counterBody,
+  counterUpdateBody,
   counterIdParams,
   historyQuery,
   incrementBody,
@@ -24,7 +25,7 @@ router.post('/', validate({ body: counterBody }), asyncHandler(c.createCounter))
 // Routes below operate on one counter, which must belong to req.user.
 const own = [validate({ params: counterIdParams }), c.loadCounter];
 
-router.patch('/:id', own, validate({ body: counterBody }), asyncHandler(c.renameCounter));
+router.patch('/:id', own, validate({ body: counterUpdateBody }), asyncHandler(c.updateCounter));
 router.delete('/:id', own, asyncHandler(c.deleteCounter));
 
 router.get('/:id/today', own, asyncHandler(c.getToday));

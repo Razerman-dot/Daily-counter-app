@@ -9,6 +9,9 @@ import EnterCountDialog from '../components/EnterCountDialog.jsx';
 import { EmptyState, ErrorState, LoadingState } from '../components/States.jsx';
 import { CounterIcon, KeypadIcon, MinusIcon, PlusIcon, ResetIcon } from '../components/Icons.jsx';
 import { formatDay } from '../lib/date.js';
+import { Link } from 'react-router-dom';
+import Money from '../components/Money.jsx';
+import { earningsUsd, formatRate } from '../lib/money.js';
 
 /** Main screen: today's count for the selected counter. */
 export default function CounterPage() {
@@ -113,6 +116,21 @@ function CounterPanel({ counter, timezone }) {
       >
         {count.toLocaleString()}
       </output>
+
+      {counter.rate != null ? (
+        <p className="-mt-3 mb-6 text-center sm:-mt-5" aria-live="polite">
+          <Money
+            usd={earningsUsd(count, counter.rate)}
+            className="text-2xl font-bold text-emerald-600 dark:text-emerald-400"
+            localClassName="text-base"
+          />
+          <span className="block text-xs text-slate-500 dark:text-slate-400">earned today · {formatRate(counter.rate)} each</span>
+        </p>
+      ) : (
+        <Link to="/counters" className="-mt-3 mb-6 text-xs text-slate-400 hover:text-brand-600 hover:underline sm:-mt-5">
+          Set a pay rate to see earnings
+        </Link>
+      )}
 
       <div className="flex w-full max-w-sm items-center justify-center gap-5">
         <button
