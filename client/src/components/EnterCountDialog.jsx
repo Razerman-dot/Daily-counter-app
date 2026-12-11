@@ -27,11 +27,16 @@ export function typedCountProblem(mode, raw, current) {
  *  - "Add to today": adds it on top of what's there (e.g. you did 25 push-ups).
  *  - "Set today's total": replaces today's number (e.g. fix a mistake).
  */
-export default function EnterCountDialog({ open, current, counterName, onAdd, onSet, onClose }) {
+export default function EnterCountDialog({ open, current: liveCurrent, counterName, onAdd, onSet, onClose }) {
   const [mode, setMode] = useState('add');
   const [value, setValue] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  // The count when you pressed Add/Set. Saving updates today's count straight
+  // away (optimistically), so without this the dialog would recalculate while
+  // it's still open and show e.g. "Today will be 56" after adding 4 to 48.
+  const [frozenCurrent, setFrozenCurrent] = useState(null);
+  const current = frozenCurrent ?? liveCurrent;
   const inputRef = useRef(null);
 
   // Fresh form each time it opens; Escape closes.
@@ -41,6 +46,7 @@ export default function EnterCountDialog({ open, current, counterName, onAdd, on
     setValue('');
     setError('');
     setBusy(false);
+    setFrozenCurrent(null);
     const previouslyFocused = document.activeElement;
     const onKey = (e) => {
       if (e.key === 'Escape') onClose();
@@ -66,10 +72,12 @@ export default function EnterCountDialog({ open, current, counterName, onAdd, on
       inputRef.current?.focus();
       return;
     }
+    setFrozenCurrent(current); // keep showing the numbers you saw when you pressed the button
     setBusy(true);
     const ok = await (mode === 'add' ? onAdd(n) : onSet(n));
     setBusy(false);
     if (ok) onClose();
+    else setFrozenCurrent(null); // failed: back to the live count so you can retry
   };
 
   const switchMode = (m) => {
