@@ -24,6 +24,17 @@ export function earningsUsd(count, rate) {
   return Math.round(count * rate * 100) / 100;
 }
 
+/**
+ * The pay rate to offer for a counter that has none: the one on the most
+ * recently added counter that has a rate. Null if no counter has one.
+ */
+export function suggestedRate(counters) {
+  for (let i = counters.length - 1; i >= 0; i -= 1) {
+    if (counters[i].rate > 0) return counters[i].rate;
+  }
+  return null;
+}
+
 /** Convert dollars to `currency` with USD-based `rates`; null if unknown. */
 export function convertUsd(usd, currency, rates) {
   if (!currency || currency === 'USD') return usd;

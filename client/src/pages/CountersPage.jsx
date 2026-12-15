@@ -6,7 +6,7 @@ import ConfirmDialog from '../components/ConfirmDialog.jsx';
 import { EmptyState, ErrorState, LoadingState } from '../components/States.jsx';
 import ConnectDialog from '../components/ConnectDialog.jsx';
 import Money from '../components/Money.jsx';
-import { earningsUsd, formatRate } from '../lib/money.js';
+import { earningsUsd, formatRate, suggestedRate } from '../lib/money.js';
 import { EditIcon, LinkIcon, ListIcon, PlusIcon, TrashIcon } from '../components/Icons.jsx';
 
 /** Create, rename and delete counters. */
@@ -15,6 +15,12 @@ export default function CountersPage() {
   const navigate = useNavigate();
   const [name, setName] = useState('');
   const [creating, setCreating] = useState(false);
+  // New counters start with the rate already used elsewhere, so earnings (and
+  // the converted amount) show from the first count. null = not edited yet.
+  const [rateText, setRateText] = useState(null);
+  const [rateError, setRateError] = useState('');
+  const suggestion = suggestedRate(counters);
+  const rateValue = rateText ?? (suggestion != null ? String(suggestion) : '');
   const [toDelete, setToDelete] = useState(null);
   const [connectId, setConnectId] = useState(null);
   // Read from the live list so the dialog reflects key changes immediately.
@@ -25,10 +31,16 @@ export default function CountersPage() {
     e.preventDefault();
     const trimmed = name.trim();
     if (!trimmed) return;
+    const rate = parseRate(rateValue);
+    if (Number.isNaN(rate)) {
+      setRateError('Enter an amount like 0.07 (up to 4 decimals), or leave it empty');
+      return;
+    }
     setCreating(true);
     try {
-      await create(trimmed);
+      await create(trimmed, rate);
       setName('');
+      setRateText(null);
       toast.success(`“${trimmed}” created`);
       navigate('/');
     } catch (err) {
@@ -45,22 +57,50 @@ export default function CountersPage() {
         <p className="text-sm text-slate-500 dark:text-slate-400">Each counter keeps its own daily history.</p>
       </div>
 
-      <form onSubmit={handleCreate} className="card flex gap-2 p-3">
-        <label htmlFor="new-counter" className="sr-only">
-          New counter label
-        </label>
-        <input
-          id="new-counter"
-          className="input"
-          placeholder="e.g. Push-ups, Customers served"
-          value={name}
-          maxLength={50}
-          onChange={(e) => setName(e.target.value)}
-        />
-        <button type="submit" className="btn-primary shrink-0" disabled={creating || !name.trim()}>
-          <PlusIcon className="h-4 w-4" />
-          {creating ? 'Adding…' : 'Add'}
-        </button>
+      <form onSubmit={handleCreate} className="card space-y-3 p-4">
+        <div>
+          <label htmlFor="new-counter" className="label">
+            New counter
+          </label>
+          <input
+            id="new-counter"
+            className="input"
+            placeholder="e.g. Push-ups, Customers served"
+            value={name}
+            maxLength={50}
+            onChange={(e) => setName(e.target.value)}
+          />
+        </div>
+        <div>
+          <label htmlFor="new-counter-rate" className="label">
+            Pay per count (US$) <span className="font-normal text-slate-500">– optional</span>
+          </label>
+          <div className="flex gap-2">
+            <div className="relative min-w-0 flex-1">
+              <span className="pointer-events-none absolute inset-y-0 left-3.5 flex items-center text-slate-500">$</span>
+              <input
+                id="new-counter-rate"
+                className="input pl-7"
+                inputMode="decimal"
+                placeholder="e.g. 0.07"
+                value={rateValue}
+                onChange={(e) => {
+                  setRateText(e.target.value);
+                  setRateError('');
+                }}
+                aria-invalid={!!rateError}
+                aria-describedby="new-counter-rate-help"
+              />
+            </div>
+            <button type="submit" className="btn-primary shrink-0" disabled={creating || !name.trim()}>
+              <PlusIcon className="h-4 w-4" />
+              {creating ? 'Adding…' : 'Add'}
+            </button>
+          </div>
+          <p id="new-counter-rate-help" className={`mt-1 text-xs ${rateError ? 'text-rose-600 dark:text-rose-400' : 'text-slate-500 dark:text-slate-400'}`}>
+            {rateError || 'Needed to show earnings and your currency. Leave it empty if this counter isn’t paid.'}
+          </p>
+        </div>
       </form>
 
       {status === 'loading' && <LoadingState />}

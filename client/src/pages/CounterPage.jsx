@@ -11,7 +11,7 @@ import { CounterIcon, KeypadIcon, MinusIcon, PlusIcon, ResetIcon } from '../comp
 import { formatDay } from '../lib/date.js';
 import { Link } from 'react-router-dom';
 import Money from '../components/Money.jsx';
-import { earningsUsd, formatRate } from '../lib/money.js';
+import { earningsUsd, formatRate, suggestedRate } from '../lib/money.js';
 
 /** Main screen: today's count for the selected counter. */
 export default function CounterPage() {
@@ -49,7 +49,9 @@ export default function CounterPage() {
 }
 
 function CounterPanel({ counter, timezone }) {
-  const { setTodayCount } = useCounters();
+  const { counters, setTodayCount, saveCounter } = useCounters();
+  const [savingRate, setSavingRate] = useState(false);
+  const suggestion = suggestedRate(counters);
   const today = useTodayCount(counter.id, timezone);
   const [confirmReset, setConfirmReset] = useState(false);
   const [entering, setEntering] = useState(false);
@@ -94,6 +96,19 @@ function CounterPanel({ counter, timezone }) {
     return ok;
   };
 
+  /** One tap: give this counter the rate already used on another one. */
+  const applySuggestedRate = async () => {
+    setSavingRate(true);
+    try {
+      await saveCounter(counter.id, { rate: suggestion });
+      toast.success(`Pay rate set to ${formatRate(suggestion)} each`);
+    } catch (err) {
+      toast.error(err.message);
+    } finally {
+      setSavingRate(false);
+    }
+  };
+
   const handleReset = async () => {
     const ok = await reset();
     setConfirmReset(false);
@@ -127,9 +142,19 @@ function CounterPanel({ counter, timezone }) {
           <span className="block text-xs text-slate-500 dark:text-slate-400">earned today · {formatRate(counter.rate)} each</span>
         </p>
       ) : (
-        <Link to="/counters" className="-mt-3 mb-6 text-xs text-slate-400 hover:text-brand-600 hover:underline sm:-mt-5">
-          Set a pay rate to see earnings
-        </Link>
+        <div className="-mt-3 mb-6 flex flex-col items-center gap-2 text-center sm:-mt-5">
+          <p className="text-sm text-slate-500 dark:text-slate-400">No pay rate yet, so earnings aren’t shown.</p>
+          <div className="flex flex-wrap justify-center gap-2">
+            {suggestion != null && (
+              <button type="button" className="btn-secondary" onClick={applySuggestedRate} disabled={savingRate}>
+                {savingRate ? 'Saving…' : `Use ${formatRate(suggestion)} each`}
+              </button>
+            )}
+            <Link to="/counters" className={suggestion != null ? 'btn-ghost' : 'btn-secondary'}>
+              {suggestion != null ? 'Set another rate' : 'Set a pay rate'}
+            </Link>
+          </div>
+        </div>
       )}
 
       <div className="flex w-full max-w-sm items-center justify-center gap-5">

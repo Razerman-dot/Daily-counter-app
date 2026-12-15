@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { convertUsd, earningsUsd, formatMoney, formatRate } from '../../lib/money.js';
+import { convertUsd, earningsUsd, formatMoney, formatRate, suggestedRate } from '../../lib/money.js';
 import { startOfWeek } from '../../lib/date.js';
 import { parseRate } from '../../pages/CountersPage.jsx';
 
@@ -30,6 +30,13 @@ describe('money', () => {
     expect(formatRate(0.07)).toBe('$0.07');
     expect(formatRate(0.0125)).toBe('$0.0125');
     expect(formatRate(2)).toBe('$2.00');
+  });
+
+  test('a new counter is offered the latest rate in use', () => {
+    expect(suggestedRate([])).toBeNull();
+    expect(suggestedRate([{ rate: null }, {}])).toBeNull();
+    expect(suggestedRate([{ rate: 0.07 }, { rate: null }])).toBe(0.07);
+    expect(suggestedRate([{ rate: 0.07 }, { rate: 0.1 }, { rate: 0 }])).toBe(0.1);
   });
 
   test('typing a rate', () => {

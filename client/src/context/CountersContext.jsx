@@ -51,8 +51,8 @@ export function CountersProvider({ children }) {
   const selected = counters.find((c) => c.id === selectedId) || counters[0] || null;
 
   const create = useCallback(
-    async (name) => {
-      const counter = await countersApi.create(name);
+    async (name, rate = null) => {
+      const counter = await countersApi.create(name, rate);
       setCounters((list) => [...list, counter]);
       setSelectedId(counter.id);
       return counter;
