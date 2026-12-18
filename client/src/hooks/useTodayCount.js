@@ -2,6 +2,12 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import toast from 'react-hot-toast';
 import { countersApi } from '../api/endpoints.js';
 import { todayIn } from '../lib/date.js';
+import { newOpId, sendWithRetry } from '../lib/retry.js';
+
+/** How often an open, visible page checks for counts added elsewhere. */
+const REFRESH_MS = 20_000;
+/** When a save takes longer than this, say so. */
+const SLOW_SAVE_MS = 5_000;
 
 /**
  * Today's count for one counter, with optimistic updates.
@@ -31,6 +37,8 @@ export function useTodayCount(counterId, timezone) {
   const pending = useRef(0); // requests in flight
   const serverCount = useRef(null); // last value the server reported
   const generation = useRef(0); // bumps when the counter changes
+  const changes = useRef(0); // bumps on every tap, so older answers are ignored
+  const needsSync = useRef(false); // replies overlapped or failed: ask the server
 
   const setCount = useCallback((value) => {
     countRef.current = value;
@@ -51,6 +59,7 @@ export function useTodayCount(counterId, timezone) {
     async ({ silent = false } = {}) => {
       if (!counterId) return;
       const gen = generation.current;
+      const changesBefore = changes.current;
       if (!silent) {
         setStatus('loading');
         setError(null);
@@ -58,8 +67,10 @@ export function useTodayCount(counterId, timezone) {
       try {
         const res = await countersApi.today(counterId);
         if (gen !== generation.current) return; // counter switched meanwhile
-        // Same day with taps in flight: keep the optimistic number.
-        if (pending.current > 0 && res.date === dateRef.current) return;
+        // Something was tapped since we asked: this answer may be out of date.
+        const outdated = pending.current > 0 || changesBefore !== changes.current;
+        if (outdated && res.date === dateRef.current) return;
+        needsSync.current = false;
         adoptDay(res);
         setStatus('ready');
       } catch (err) {
@@ -75,6 +86,8 @@ export function useTodayCount(counterId, timezone) {
   useEffect(() => {
     generation.current += 1;
     pending.current = 0;
+    needsSync.current = false;
+    toast.dismiss('slow-save');
     serverCount.current = null;
     dateRef.current = null;
     load();
@@ -83,20 +96,20 @@ export function useTodayCount(counterId, timezone) {
   // Detect the start of a new day in the user's timezone.
   useEffect(() => {
     if (!timezone) return undefined;
-    const checkRollover = () => {
-      if (dateRef.current && todayIn(timezone) !== dateRef.current) load({ silent: true });
+    // While the page is visible, keep up with counts added elsewhere (floating
+    // button, Chrome extension, another device) and with the day changing.
+    const refresh = () => {
+      if (document.visibilityState !== 'visible' || !dateRef.current) return;
+      const newDay = todayIn(timezone) !== dateRef.current;
+      if (newDay || pending.current === 0) load({ silent: true });
     };
-    const onVisible = () => {
-      // Back on the tab: resync (also picks up taps from another device).
-      if (document.visibilityState === 'visible') load({ silent: true });
-    };
-    const id = setInterval(checkRollover, 30_000);
-    document.addEventListener('visibilitychange', onVisible);
-    window.addEventListener('focus', checkRollover);
+    const id = setInterval(refresh, REFRESH_MS);
+    document.addEventListener('visibilitychange', refresh);
+    window.addEventListener('focus', refresh);
     return () => {
       clearInterval(id);
-      document.removeEventListener('visibilitychange', onVisible);
-      window.removeEventListener('focus', checkRollover);
+      document.removeEventListener('visibilitychange', refresh);
+      window.removeEventListener('focus', refresh);
     };
   }, [timezone, load]);
 
@@ -105,30 +118,45 @@ export function useTodayCount(counterId, timezone) {
     async (request, applyOptimistic, rollback, errorText) => {
       const gen = generation.current;
       applyOptimistic();
+      changes.current += 1;
+      // Overlapping replies can arrive in any order, so the last one to arrive
+      // isn't necessarily the latest count. Ask the server once all are done.
+      if (pending.current > 0) needsSync.current = true;
       pending.current += 1;
+      const slow = setTimeout(() => toast.loading('Still saving…', { id: 'slow-save' }), SLOW_SAVE_MS);
+      const finish = () => {
+        pending.current -= 1;
+        if (pending.current === 0) toast.dismiss('slow-save');
+      };
       try {
         const res = await request();
         if (gen !== generation.current) return true;
-        pending.current -= 1;
+        finish();
         if (res.date !== dateRef.current) {
           // The day rolled over between taps; the server counted on the new day.
           adoptDay(res);
           toast('A new day has started – counting from today.', { icon: '🌅', id: 'new-day' });
         } else {
           serverCount.current = res.count;
-          if (pending.current === 0) setCount(res.count);
+          if (pending.current === 0) {
+            if (needsSync.current) load({ silent: true });
+            else setCount(res.count);
+          }
         }
         return true;
       } catch (err) {
         if (gen !== generation.current) return false;
-        pending.current -= 1;
+        finish();
         rollback();
-        if (pending.current === 0 && serverCount.current !== null) setCount(serverCount.current);
+        needsSync.current = true;
+        if (pending.current === 0) load({ silent: true });
         toast.error(err.message || errorText, { id: 'count-error' });
         return false;
+      } finally {
+        clearTimeout(slow);
       }
     },
-    [adoptDay, setCount]
+    [adoptDay, setCount, load]
   );
 
   const change = useCallback(
@@ -136,8 +164,9 @@ export function useTodayCount(counterId, timezone) {
       if (!counterId || status !== 'ready') return;
       if (amount < 0 && countRef.current <= 0) return; // never below 0
       navigator.vibrate?.(8);
+      const opId = newOpId();
       return mutate(
-        () => countersApi.increment(counterId, amount),
+        () => sendWithRetry((retry) => countersApi.increment(counterId, amount, { opId, retry })),
         () => setCount(countRef.current + amount),
         () => setCount(Math.max(0, countRef.current - amount)),
         'Couldn’t save that tap'
@@ -161,8 +190,9 @@ export function useTodayCount(counterId, timezone) {
   const addAmount = useCallback(
     (amount) => {
       if (!counterId || status !== 'ready' || !Number.isInteger(amount) || amount < 1) return Promise.resolve(false);
+      const opId = newOpId();
       return mutate(
-        () => countersApi.add(counterId, amount),
+        () => sendWithRetry((retry) => countersApi.add(counterId, amount, { opId, retry })),
         () => setCount(countRef.current + amount),
         () => setCount(Math.max(0, countRef.current - amount)),
         'Couldn’t add that number'

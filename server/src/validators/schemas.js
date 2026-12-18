@@ -1,6 +1,7 @@
 /** Zod schemas for every API input. */
 import { z } from 'zod';
 import mongoose from 'mongoose';
+import { MAX_DAY_COUNT } from '../services/countService.js';
 import { isValidDayKey, isValidTimeZone } from '../utils/date.js';
 
 const email = z.string().trim().toLowerCase().email('Enter a valid email').max(254);
@@ -91,14 +92,21 @@ export const counterUpdateBody = z
   .object({ name: counterName.optional(), rate: payRate.nullable().optional() })
   .refine((v) => v.name !== undefined || v.rate !== undefined, 'Nothing to update');
 
+/** Lets the app safely re-send a tap whose reply was lost (see incrementDay). */
+const repeatable = {
+  opId: z.string().regex(/^[A-Za-z0-9_-]{8,40}$/, 'Invalid opId').optional(),
+  retry: z.boolean().optional(),
+};
+
 export const incrementBody = z.object({
   amount: z.union([z.literal(1), z.literal(-1)], {
     errorMap: () => ({ message: 'amount must be 1 or -1' }),
   }),
+  ...repeatable,
 });
 
 /** Biggest number someone can type in at once (and the cap for a day's total). */
-export const MAX_TYPED_COUNT = 1_000_000;
+export const MAX_TYPED_COUNT = MAX_DAY_COUNT;
 
 const typedNumber = (field, min) =>
   z
@@ -108,7 +116,7 @@ const typedNumber = (field, min) =>
     .max(MAX_TYPED_COUNT, `${field} can be at most ${MAX_TYPED_COUNT.toLocaleString('en-US')}`);
 
 /** POST /:id/add – add a typed amount in one go (e.g. +25). */
-export const addBody = z.object({ amount: typedNumber('Amount', 1) });
+export const addBody = z.object({ amount: typedNumber('Amount', 1), ...repeatable });
 
 /** POST /:id/set-today – replace today's total with a typed number. */
 export const setTodayBody = z.object({ count: typedNumber('Count', 0) });

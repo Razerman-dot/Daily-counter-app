@@ -29,12 +29,16 @@ export function computeEarnings(days, today, counterRate) {
   let weekC = 0;
   let monthC = 0;
   let allC = 0;
+  let aheadC = 0;
   let firstDate = null;
   let best = null;
 
   for (const day of days) {
-    if (day.date > today) continue;
     const c = toCents(day.count, effectiveRate(day.rate, counterRate));
+    if (day.date > today) {
+      aheadC += c; // counted before moving to a timezone further west
+      continue;
+    }
     allC += c;
     if (day.date === today) todayC += c;
     if (day.date >= weekStart) weekC += c;
@@ -49,7 +53,7 @@ export function computeEarnings(days, today, counterRate) {
     today: toDollars(todayC),
     week: toDollars(weekC),
     month: toDollars(monthC),
-    allTime: toDollars(allC),
+    allTime: toDollars(allC + aheadC),
     dailyAverage: trackedDays ? toDollars(allC / trackedDays) : 0,
     bestDay: best ? { date: best.date, amount: toDollars(best.cents) } : null,
   };

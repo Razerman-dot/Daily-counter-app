@@ -17,6 +17,8 @@ const dailyCountSchema = new mongoose.Schema(
     // the day is counted. Changing the rate later doesn't rewrite past days.
     // Missing on days counted before a rate was set (the counter's rate is used).
     rate: { type: Number, min: 0 },
+    // Ids of the latest taps, so a tap sent twice (lost reply) counts once.
+    ops: { type: [String], select: false, default: undefined },
   },
   { timestamps: true }
 );

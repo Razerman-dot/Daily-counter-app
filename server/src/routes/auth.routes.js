@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import * as auth from '../controllers/authController.js';
 import { requireAuth } from '../middleware/auth.js';
-import { authLimiter, emailLimiter, passwordResetLimiter } from '../middleware/security.js';
+import { authLimiter, emailLimiter, loginEmailLimiter, passwordResetLimiter, resetEmailLimiter } from '../middleware/security.js';
 import { validate } from '../middleware/validate.js';
 import { asyncHandler } from '../utils/http.js';
 import {
@@ -19,14 +19,14 @@ import {
 const router = Router();
 
 router.post('/register', authLimiter, validate({ body: registerBody }), asyncHandler(auth.register));
-router.post('/login', authLimiter, validate({ body: loginBody }), asyncHandler(auth.login));
+router.post('/login', authLimiter, loginEmailLimiter, validate({ body: loginBody }), asyncHandler(auth.login));
 router.post('/logout', auth.logout);
 router.post('/logout-all', requireAuth, asyncHandler(auth.logoutAll));
 router.get('/me', requireAuth, auth.me);
 router.patch('/me', requireAuth, validate({ body: updateMeBody }), asyncHandler(auth.updateMe));
 
 // Password management
-router.post('/forgot-password', passwordResetLimiter, validate({ body: forgotPasswordBody }), asyncHandler(auth.forgotPassword));
+router.post('/forgot-password', passwordResetLimiter, resetEmailLimiter, validate({ body: forgotPasswordBody }), asyncHandler(auth.forgotPassword));
 router.post('/reset-password', authLimiter, validate({ body: resetPasswordBody }), asyncHandler(auth.resetPassword));
 router.patch(
   '/change-password',

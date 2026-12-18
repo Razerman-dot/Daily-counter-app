@@ -1,6 +1,6 @@
 import { Counter } from '../models/Counter.js';
 import { DailyCount } from '../models/DailyCount.js';
-import { getDayCount, incrementDay, listDays, resetDay, setDayCount, setDayRate } from '../services/countService.js';
+import { freezePastRates, getDayCount, incrementDay, listDays, resetDay, setDayCount, setDayRate } from '../services/countService.js';
 import { computeEarnings, dayEarnings, effectiveRate, toCents, toDollars } from '../utils/money.js';
 import { MAX_TYPED_COUNT } from '../validators/schemas.js';
 import { computeStats } from '../utils/stats.js';
@@ -79,6 +79,11 @@ export async function createCounter(req, res) {
  */
 export async function updateCounter(req, res) {
   const { name, rate } = req.valid.body;
+  const oldRate = rateOf(req.counter);
+  if (rate !== undefined && oldRate !== undefined && rate !== oldRate) {
+    const { userId, counterId, date } = todayKey(req);
+    await freezePastRates({ userId, counterId, today: date, rate: oldRate });
+  }
   if (name !== undefined) req.counter.name = name;
   if (rate !== undefined) req.counter.rate = rate === null ? undefined : rate;
   await req.counter.save();
@@ -116,19 +121,16 @@ export async function getToday(req, res) {
 
 /** POST /api/counters/:id/increment  { amount: 1 | -1 } */
 export async function increment(req, res) {
-  const key = todayKey(req);
-  const result = await incrementDay({ ...key, amount: req.valid.body.amount, rate: rateOf(req.counter) });
+  const result = await incrementDay({ ...todayKey(req), ...req.valid.body, rate: rateOf(req.counter) });
   res.json({ counterId: req.counter.id, timezone: req.user.timezone, ...result, earnings: earningsFor(req.counter, result.count) });
 }
 
 /** POST /api/counters/:id/add  { amount } – add a typed number in one go. */
 export async function add(req, res) {
-  const key = todayKey(req);
-  const current = await getDayCount(key);
-  if (current + req.valid.body.amount > MAX_TYPED_COUNT) {
+  const result = await incrementDay({ ...todayKey(req), ...req.valid.body, rate: rateOf(req.counter) });
+  if (!result.applied) {
     throw new HttpError(400, `Today’s total can be at most ${MAX_TYPED_COUNT.toLocaleString('en-US')}`);
   }
-  const result = await incrementDay({ ...key, amount: req.valid.body.amount, rate: rateOf(req.counter) });
   res.json({ counterId: req.counter.id, timezone: req.user.timezone, ...result, earnings: earningsFor(req.counter, result.count) });
 }
 
@@ -187,7 +189,7 @@ export async function history(req, res) {
 /** GET /api/counters/:id/stats */
 export async function stats(req, res) {
   const today = todayInTz(req.user.timezone);
-  const records = await listDays({ userId: req.user._id, counterId: req.counter._id, to: today });
+  const records = await listDays({ userId: req.user._id, counterId: req.counter._id });
   res.json({
     counterId: req.counter.id,
     timezone: req.user.timezone,

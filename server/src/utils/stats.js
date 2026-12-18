@@ -36,6 +36,10 @@ export function computeStats(days, today) {
   const trackedDays = firstDate ? diffDays(firstDate, today) + 1 : 0;
   const dailyAverage = trackedDays ? round1(allTime / trackedDays) : 0;
 
+  // After moving to a timezone further west, a day already counted can be
+  // dated "tomorrow". It still belongs in the all-time total.
+  for (const d of days) if (d.date > today) allTime += d.count;
+
   return {
     today: countOn(today),
     week,

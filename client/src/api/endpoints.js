@@ -21,6 +21,9 @@ export const authApi = {
   deleteAccount: (password) => data(api.delete('/auth/me', { data: { password } })),
 };
 
+/** Taps give up waiting sooner, because they are re-sent automatically. */
+const TAP_TIMEOUT_MS = 30_000;
+
 export const countersApi = {
   list: () => data(api.get('/counters')),
   /** `rate` (dollars per count) is optional. */
@@ -31,8 +34,9 @@ export const countersApi = {
   remove: (id) => data(api.delete(`/counters/${id}`)),
 
   today: (id) => data(api.get(`/counters/${id}/today`)),
-  increment: (id, amount) => data(api.post(`/counters/${id}/increment`, { amount })),
-  add: (id, amount) => data(api.post(`/counters/${id}/add`, { amount })),
+  /** `op` = { opId, retry }: makes re-sending after a lost reply safe. */
+  increment: (id, amount, op) => data(api.post(`/counters/${id}/increment`, { amount, ...op }, { timeout: TAP_TIMEOUT_MS })),
+  add: (id, amount, op) => data(api.post(`/counters/${id}/add`, { amount, ...op }, { timeout: TAP_TIMEOUT_MS })),
   setToday: (id, count) => data(api.post(`/counters/${id}/set-today`, { count })),
   resetToday: (id) => data(api.post(`/counters/${id}/reset-today`)),
 

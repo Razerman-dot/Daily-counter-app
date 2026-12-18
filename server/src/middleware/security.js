@@ -27,6 +27,31 @@ export const passwordResetLimiter = rateLimit({
   message: { error: 'Too many reset requests. Please wait a while and try again.' },
 });
 
+/** The email typed into a form, as a rate-limit key. */
+const byEmail = (req) => `email:${String(req.body?.email ?? '').trim().toLowerCase().slice(0, 254)}`;
+
+/**
+ * Per-account limits on top of the per-visitor ones: guessing one account's
+ * password, or flooding one inbox, is capped however many addresses are used.
+ */
+export const loginEmailLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: env.isTest ? 1000 : 20,
+  keyGenerator: byEmail,
+  standardHeaders: false,
+  legacyHeaders: false,
+  skipSuccessfulRequests: true,
+  message: { error: 'Too many attempts for this account. Please try again in a few minutes.' },
+});
+export const resetEmailLimiter = rateLimit({
+  windowMs: 60 * 60 * 1000,
+  limit: env.isTest ? 1000 : 5,
+  keyGenerator: byEmail,
+  standardHeaders: false,
+  legacyHeaders: false,
+  message: { error: 'Too many reset requests. Please wait a while and try again.' },
+});
+
 /** "Resend confirmation email" / change-email requests: 5 per hour per IP. */
 export const emailLimiter = rateLimit({
   windowMs: 60 * 60 * 1000,

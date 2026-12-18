@@ -22,9 +22,9 @@ services:
       # Frontend proxies /api (vercel.json), so the cookie is first-party.
       - key: COOKIE_SAMESITE
         value: lax
-      # Vercel rewrite + Render load balancer = 2 proxies before the app.
+      # Proxies before the app: Vercel rewrite, then Cloudflare and two Render hops.
       - key: TRUST_PROXY_HOPS
-        value: "2"
+        value: "4"
       - key: DEFAULT_TIMEZONE
         value: Africa/Lagos
       - key: MONGODB_URI

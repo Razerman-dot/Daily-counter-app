@@ -12,7 +12,8 @@ const base = (import.meta.env.VITE_API_URL || '').replace(/\/$/, '');
 export const api = axios.create({
   baseURL: `${base}/api`,
   withCredentials: true,
-  timeout: 15_000,
+  // The free API host sleeps when idle and can take ~50 s to wake up.
+  timeout: 75_000,
   headers: { 'X-Requested-With': 'XMLHttpRequest' },
 });
 

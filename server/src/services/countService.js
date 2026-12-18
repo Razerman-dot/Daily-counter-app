@@ -16,40 +16,61 @@ import { DailyCount } from '../models/DailyCount.js';
 
 const DUPLICATE_KEY = 11000;
 
+/** The most one day can hold, however it is counted. */
+export const MAX_DAY_COUNT = 1_000_000;
+
+/** How many recent tap ids each day remembers (enough for any retry window). */
+const REMEMBERED_OPS = 200;
+
 /**
  * Add `amount` (positive or negative) to the given day's count.
+ *
+ * `opId` (optional) makes this safe to repeat: the id is stored with the day in
+ * the same atomic update, so a tap that was saved but whose reply got lost is
+ * recognised when the app sends it again, and is not counted twice. Pass
+ * `retry: true` on repeats so a tap saved just before midnight is found too.
+ *
  * @returns {{ date: string, count: number, applied: boolean }}
- *   `applied` is false when a decrement was refused because it would go < 0.
+ *   `applied` is false when the change was refused because the count would go
+ *   below 0 or above MAX_DAY_COUNT.
  */
-export async function incrementDay({ userId, counterId, date, amount, rate }) {
+export async function incrementDay({ userId, counterId, date, amount, rate, opId, retry = false }) {
   if (!Number.isInteger(amount) || amount === 0) {
     throw new TypeError('amount must be a non-zero integer');
   }
   const key = { userId, counterId, date };
-  const stampRate = rateStamp(rate);
 
-  if (amount > 0) {
-    const doc = await withDuplicateRetry(() =>
-      DailyCount.findOneAndUpdate(
-        key,
-        { $inc: { count: amount }, ...stampRate },
-        { upsert: true, new: true, setDefaultsOnInsert: true, lean: true }
-      )
-    );
-    return { date, count: doc.count, applied: true };
+  if (opId && retry && (await DailyCount.exists({ userId, counterId, ops: opId }))) {
+    return { date, count: await getDayCount(key), applied: true };
   }
 
-  // Decrement: only succeeds if it won't go below zero.
-  const doc = await DailyCount.findOneAndUpdate(
-    { ...key, count: { $gte: -amount } },
-    { $inc: { count: amount }, ...stampRate },
-    { new: true, lean: true }
-  );
-  if (doc) return { date, count: doc.count, applied: true };
+  const filter = {
+    ...key,
+    count: amount > 0 ? { $lte: MAX_DAY_COUNT - amount } : { $gte: -amount },
+    ...(opId ? { ops: { $ne: opId } } : {}),
+  };
+  const update = {
+    $inc: { count: amount },
+    ...rateStamp(rate),
+    ...(opId ? { $push: { ops: { $each: [opId], $slice: -REMEMBERED_OPS } } } : {}),
+  };
 
-  // Nothing (or not enough) to subtract – report the unchanged current value.
-  const current = await getDayCount(key);
-  return { date, count: current, applied: false };
+  for (let attempt = 0; attempt < 10; attempt += 1) {
+    try {
+      const doc = await DailyCount.findOneAndUpdate(filter, update, { upsert: amount > 0, new: true, lean: true });
+      if (doc) return { date, count: doc.count, applied: true };
+    } catch (err) {
+      // The day exists but didn't match the filter (or another first tap of
+      // the day just created it). Find out which below.
+      if (err?.code !== DUPLICATE_KEY) throw err;
+    }
+    const day = await DailyCount.findOne(key).select('count +ops').lean();
+    const count = day?.count ?? 0;
+    if (opId && day?.ops?.includes(opId)) return { date, count, applied: true };
+    if (amount < 0 || count > MAX_DAY_COUNT - amount) return { date, count, applied: false };
+    // Lost a race to create the day's record: it exists now, so try again.
+  }
+  throw new Error('Could not save the count, please try again');
 }
 
 /**
@@ -83,6 +104,14 @@ export async function resetDay({ userId, counterId, date, rate }) {
 export async function setDayRate({ userId, counterId, date, rate }) {
   const update = rate == null ? { $unset: { rate: 1 } } : { $set: { rate } };
   await DailyCount.updateOne({ userId, counterId, date }, update);
+}
+
+/**
+ * Before a counter's rate changes: write the rate it had until now onto every
+ * day that has none of its own, so past earnings stay exactly as they were.
+ */
+export async function freezePastRates({ userId, counterId, today, rate }) {
+  await DailyCount.updateMany({ userId, counterId, date: { $ne: today }, rate: null }, { $set: { rate } });
 }
 
 /** `$set` fragment that stamps the counter's rate on the day, if it has one. */
