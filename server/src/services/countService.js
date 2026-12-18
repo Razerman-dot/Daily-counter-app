@@ -57,7 +57,7 @@ export async function incrementDay({ userId, counterId, date, amount, rate, opId
 
   for (let attempt = 0; attempt < 10; attempt += 1) {
     try {
-      const doc = await DailyCount.findOneAndUpdate(filter, update, { upsert: amount > 0, new: true, lean: true });
+      const doc = await DailyCount.findOneAndUpdate(filter, update, { upsert: amount > 0, returnDocument: 'after', lean: true });
       if (doc) return { date, count: doc.count, applied: true };
     } catch (err) {
       // The day exists but didn't match the filter (or another first tap of
@@ -85,7 +85,7 @@ export async function setDayCount({ userId, counterId, date, count, rate }) {
     DailyCount.findOneAndUpdate(
       { userId, counterId, date },
       { $set: { count, ...(rateStamp(rate).$set || {}) } },
-      { upsert: true, new: true, setDefaultsOnInsert: true, lean: true }
+      { upsert: true, returnDocument: 'after', setDefaultsOnInsert: true, lean: true }
     )
   );
   return { date, count: doc.count };

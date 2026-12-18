@@ -172,7 +172,7 @@ export async function resetPassword(req, res) {
   const user = await User.findOneAndUpdate(
     { resetTokens: { $elemMatch: { hash: hashResetToken(token), expires: { $gt: new Date() } } } },
     { $unset: { resetTokens: 1 } },
-    { new: true }
+    { returnDocument: 'after' }
   ).select('+passwordHash');
   if (!user) throw new HttpError(400, INVALID_RESET_LINK);
 
@@ -228,7 +228,7 @@ export async function verifyEmail(req, res) {
   const user = await User.findOneAndUpdate(
     { verifyTokenHash: hashResetToken(req.valid.body.token), verifyTokenExpires: { $gt: new Date() } },
     { $unset: { verifyTokenHash: 1, verifyTokenExpires: 1 } },
-    { new: true }
+    { returnDocument: 'after' }
   );
   if (!user) throw new HttpError(400, INVALID_VERIFY_LINK);
 
