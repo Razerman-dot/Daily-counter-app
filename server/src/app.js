@@ -12,6 +12,7 @@ import { env } from './config/env.js';
 import authRoutes from './routes/auth.routes.js';
 import counterRoutes from './routes/counter.routes.js';
 import hookRoutes from './routes/hook.routes.js';
+import backupRoutes from './routes/backup.routes.js';
 import { requireAuth } from './middleware/auth.js';
 import { getRates } from './services/rates.js';
 import { apiLimiter, requireAjaxHeader } from './middleware/security.js';
@@ -49,7 +50,9 @@ export function createApp() {
       maxAge: 600,
     })
   );
-  app.use(express.json({ limit: '10kb' }));
+  // Small bodies everywhere, except restoring a backup (parsed after login there).
+  const smallJson = express.json({ limit: '10kb' });
+  app.use((req, res, next) => (req.path === '/api/backup/restore' ? next() : smallJson(req, res, next)));
   app.use(cookieParser());
   if (!env.isTest) app.use(morgan(env.isProd ? LOG_FORMAT : 'dev'));
 
@@ -66,6 +69,7 @@ export function createApp() {
   app.use('/api', apiLimiter, requireAjaxHeader);
   app.use('/api/auth', authRoutes);
   app.use('/api/counters', counterRoutes);
+  app.use('/api/backup', backupRoutes);
   // Exchange rates for showing earnings in your own currency (cached hourly).
   app.get('/api/rates', requireAuth, (req, res, next) =>
     getRates()

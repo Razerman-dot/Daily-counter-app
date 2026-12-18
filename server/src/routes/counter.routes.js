@@ -40,6 +40,7 @@ router.delete('/:id/key', own, asyncHandler(hook.revokeKey));
 
 router.get('/:id/history', own, validate({ query: historyQuery }), asyncHandler(c.history));
 router.get('/:id/stats', own, asyncHandler(c.stats));
+router.get('/:id/export.xlsx', own, validate({ query: historyQuery }), asyncHandler(c.exportExcel));
 router.get('/:id/export.csv', own, validate({ query: historyQuery }), asyncHandler(c.exportCsv));
 
 export default router;

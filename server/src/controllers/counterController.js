@@ -6,6 +6,8 @@ import { MAX_TYPED_COUNT } from '../validators/schemas.js';
 import { computeStats } from '../utils/stats.js';
 import { addDays, dayRange, diffDays, todayInTz } from '../utils/date.js';
 import { slugify, toCsv } from '../utils/csv.js';
+import { historyWorkbook } from '../services/excelExport.js';
+import { getRates } from '../services/rates.js';
 import { HttpError, asyncHandler } from '../utils/http.js';
 
 const MAX_COUNTERS_PER_USER = 25;
@@ -197,6 +199,24 @@ export async function stats(req, res) {
     ...computeStats(records, today),
     earnings: computeEarnings(records, today, rateOf(req.counter)),
   });
+}
+
+/** GET /api/counters/:id/export.xlsx – full history (or ?from&to) as an Excel workbook. */
+export async function exportExcel(req, res) {
+  const { from, to } = req.valid.query;
+  const currency = req.user.currency || 'USD';
+  const [days, rates] = await Promise.all([
+    listDays({ userId: req.user._id, counterId: req.counter._id, from, to }),
+    currency === 'USD' ? null : getRates().catch(() => null), // no rates: dollars only
+  ]);
+  const today = todayInTz(req.user.timezone);
+  const file = await historyWorkbook({ counter: req.counter, days, currency, perDollar: rates?.rates?.[currency] ?? null, exportedOn: today });
+  res.set({
+    'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    'Content-Disposition': `attachment; filename="${slugify(req.counter.name)}-${today}.xlsx"`,
+    'Cache-Control': 'no-store',
+  });
+  res.send(file);
 }
 
 /** GET /api/counters/:id/export.csv – full history (or ?from&to) as CSV. */

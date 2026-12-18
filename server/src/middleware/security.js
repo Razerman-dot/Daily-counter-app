@@ -95,3 +95,12 @@ export const hookLimiter = rateLimit({
   legacyHeaders: false,
   message: { error: 'Too many counts in a short time. Please slow down.' },
 });
+
+/** Restoring a backup: 30 per hour (each restore is a check plus a save). */
+export const restoreLimiter = rateLimit({
+  windowMs: 60 * 60 * 1000,
+  limit: env.isTest ? 1000 : 30,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  message: { error: 'Too many restores. Please try again later.' },
+});

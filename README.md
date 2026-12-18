@@ -31,7 +31,8 @@ Express + MongoDB on the back.
   At midnight the screen rolls over to 0 automatically; yesterday's total stays saved.
 - **History** – 7/30-day bar chart, list view and month calendar, and stats: today, this week,
   this month, all-time, daily average, best day, current streak and longest streak.
-- **CSV export** of a counter's full history.
+- **Excel export** of a counter's full history (daily and weekly sheets with totals), and plain CSV.
+- **Backup**: download all your data from Settings and restore it later. Restoring never deletes or lowers a count.
 - **Multiple counters** – create, rename, delete; each has its own history.
 - Dark / light mode, loading / empty / error states everywhere, toasts for feedback.
 
@@ -48,7 +49,7 @@ Express + MongoDB on the back.
   by the server for an hour); the app shows when they were last updated. US dollars stay the source
   of truth.
 - **Week by week** (History): this week, last week and any earlier week (Monday–Sunday), with each
-  day's count and earnings and the week's totals. CSV export includes `rate_usd` and `earnings_usd`.
+  day's count and earnings and the week's totals. The Excel export has the same totals in US$ and your currency; CSV includes `rate_usd` and `earnings_usd`.
 
 ## How the daily storage works
 
@@ -182,7 +183,10 @@ All endpoints are under `/api`. Writes (POST/PATCH/DELETE) must send
 | POST | `/counters/:id/reset-today` | |
 | GET | `/counters/:id/history?from=YYYY-MM-DD&to=YYYY-MM-DD` | every day in range (gaps = 0); default last 30 days, max 366 |
 | GET | `/counters/:id/stats` | today, week, month, allTime, dailyAverage, bestDay, currentStreak, longestStreak |
+| GET | `/counters/:id/export.xlsx` | Excel workbook, optional `from` / `to` |
 | GET | `/counters/:id/export.csv` | optional `from` / `to` |
+| GET | `/backup` | all my counters and days as a JSON file |
+| POST | `/backup/restore` | body: that file; `?dryRun=1` only reports what would change |
 | PATCH | `/counters/:id` | `{ name?, rate? }` – also sets the pay rate in US$ per count (e.g. `0.07`); `null` removes it |
 | GET | `/rates` | US$ exchange rates for 160+ currencies (cached hourly; source updates daily) |
 | POST | `/counters/:id/key` | create/replace the counter's counting key – the key is returned **once** |
@@ -317,6 +321,22 @@ Alternative – call the API directly (cross-site): set `VITE_API_URL=https://yo
 on the frontend and `COOKIE_SAMESITE=none` on the API (the production default; requires HTTPS).
 This works in Chrome/Firefox, but browsers that block third-party cookies (Safari) won't keep users
 logged in – which is why the proxy setup is recommended.
+
+## Full backups
+
+`server/scripts/backup.js` saves every user, counter and day into one encrypted file (AES-256-GCM).
+Reset links and other short-lived tokens are left out.
+
+| Command (in `server/`) | Needs in the environment |
+|---|---|
+| `node scripts/backup.js make file.dcbk` | `BACKUP_URI`, `BACKUP_PASSWORD` |
+| `node scripts/backup.js check file.dcbk` | `BACKUP_PASSWORD` |
+| `node scripts/backup.js restore file.dcbk` | `RESTORE_URI` (an empty database), `BACKUP_PASSWORD` |
+| `node scripts/backup.js restore file.dcbk --missing-only` | same; adds back only what is gone |
+
+- The addresses must include the database name: `…mongodb.net/daily-counter?…`.
+- Without `BACKUP_PASSWORD` (16+ characters) nobody can open a backup, including you. Keep it in a password manager.
+- **Never put backups in this public repository.** Run them from a private one.
 
 ## Project structure
 

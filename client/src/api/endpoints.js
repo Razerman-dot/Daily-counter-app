@@ -21,6 +21,18 @@ export const authApi = {
   deleteAccount: (password) => data(api.delete('/auth/me', { data: { password } })),
 };
 
+/** Save a file through Axios, so the login cookie works cross-site too. */
+async function download(url, fallbackName) {
+  const res = await api.get(url, { responseType: 'blob' });
+  const match = /filename="([^"]+)"/.exec(res.headers['content-disposition'] || '');
+  const href = URL.createObjectURL(res.data);
+  const a = Object.assign(document.createElement('a'), { href, download: match?.[1] || fallbackName });
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(href), 10_000);
+}
+
 /** Taps give up waiting sooner, because they are re-sent automatically. */
 const TAP_TIMEOUT_MS = 30_000;
 
@@ -47,15 +59,13 @@ export const countersApi = {
   history: (id, params) => data(api.get(`/counters/${id}/history`, { params })),
   stats: (id) => data(api.get(`/counters/${id}/stats`)),
 
-  /** Download the CSV through Axios so the auth cookie works cross-site too. */
-  async exportCsv(id, fallbackName = 'history.csv') {
-    const res = await api.get(`/counters/${id}/export.csv`, { responseType: 'blob' });
-    const match = /filename="([^"]+)"/.exec(res.headers['content-disposition'] || '');
-    const url = URL.createObjectURL(res.data);
-    const a = Object.assign(document.createElement('a'), { href: url, download: match?.[1] || fallbackName });
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
-  },
+  exportExcel: (id) => download(`/counters/${id}/export.xlsx`, 'history.xlsx'),
+  exportCsv: (id) => download(`/counters/${id}/export.csv`, 'history.csv'),
+};
+
+export const backupApi = {
+  download: () => download('/backup', 'daily-counter-backup.json'),
+  /** What restoring this file would change; saves nothing. */
+  preview: (file) => data(api.post('/backup/restore', file, { params: { dryRun: 1 } })),
+  restore: (file) => data(api.post('/backup/restore', file)),
 };

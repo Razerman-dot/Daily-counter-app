@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
+import BackupCard from '../components/BackupCard.jsx';
 import ConfirmDialog from '../components/ConfirmDialog.jsx';
 import { authApi } from '../api/endpoints.js';
 import { MatchHint, PasswordInput, PasswordStrength, passwordProblem } from '../components/PasswordFields.jsx';
@@ -200,6 +201,8 @@ export default function SettingsPage() {
       </div>
 
       <CurrencyCard />
+
+      <BackupCard />
 
       <ChangeEmailCard />
 

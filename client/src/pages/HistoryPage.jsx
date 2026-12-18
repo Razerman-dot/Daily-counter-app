@@ -34,21 +34,21 @@ export default function HistoryPage() {
 function HistoryContent({ counter }) {
   const [range, setRange] = useState(7);
   const [view, setView] = useState('list');
-  const [exporting, setExporting] = useState(false);
+  const [exporting, setExporting] = useState(null); // 'excel' | 'csv' while downloading
 
   // Always fetch 30 days; the 7-day view is a slice of it.
   const history = useAsync(() => countersApi.history(counter.id), [counter.id]);
   const stats = useAsync(() => countersApi.stats(counter.id), [counter.id]);
 
-  const handleExport = async () => {
-    setExporting(true);
+  const handleExport = async (kind) => {
+    setExporting(kind);
     try {
-      await countersApi.exportCsv(counter.id, `${counter.name}.csv`);
-      toast.success('CSV downloaded');
+      await (kind === 'excel' ? countersApi.exportExcel(counter.id) : countersApi.exportCsv(counter.id));
+      toast.success(kind === 'excel' ? 'Excel file downloaded' : 'CSV downloaded');
     } catch (err) {
       toast.error(err.message || 'Export failed');
     } finally {
-      setExporting(false);
+      setExporting(null);
     }
   };
 
@@ -65,10 +65,15 @@ function HistoryContent({ counter }) {
           <h1 className="truncate text-xl font-bold">{counter.name}</h1>
           <p className="text-sm text-slate-500 dark:text-slate-400">History & stats</p>
         </div>
-        <button type="button" className="btn-secondary shrink-0" onClick={handleExport} disabled={exporting}>
-          <DownloadIcon className="h-4 w-4" />
-          {exporting ? 'Exporting…' : 'Export CSV'}
-        </button>
+        <div className="flex shrink-0 gap-1">
+          <button type="button" className="btn-secondary" onClick={() => handleExport('excel')} disabled={!!exporting}>
+            <DownloadIcon className="h-4 w-4" />
+            {exporting === 'excel' ? 'Exporting…' : 'Excel'}
+          </button>
+          <button type="button" className="btn-ghost" onClick={() => handleExport('csv')} disabled={!!exporting} aria-label="Export as CSV">
+            {exporting === 'csv' ? '…' : 'CSV'}
+          </button>
+        </div>
       </div>
 
       {/* ---- Stats ---- */}
